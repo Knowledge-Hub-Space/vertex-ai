@@ -1,0 +1,33 @@
+---
+title: "AutoML · Forecasting"
+description: "Train model trên dữ liệu bảng mà không phải viết code model."
+section: vertex-docs
+order: 19
+---
+
+## Là gì
+
+AutoML tự tìm bộ tham số tốt: train nhiều model với nhiều bộ tham số, rồi ghép các model tốt nhất thành một model cuối (ensemble). Với dự báo chuỗi thời gian (forecasting) có nhiều phương pháp để chọn như TiDE, TFT, Seq2Seq+.
+
+## Input → Output
+
+- **Input**: file CSV ở Cloud Storage hoặc bảng BigQuery. Dữ liệu không bị copy sang Vertex: bảng nguồn đổi thì các lần train sau dùng dữ liệu mới.
+- **Output**: model, gọi online qua Endpoint hoặc chạy batch.
+
+## Nối với Data Platform
+
+- **L3**: đọc thẳng bảng BigQuery.
+- Batch inference của AutoML đọc bảng BigQuery và ghi kết quả ra BigQuery hoặc Cloud Storage.
+
+## Cần biết
+
+- Cột kiểu STRUCT, ARRAY không dùng được cho forecasting.
+- Forecasting mặc định chia dữ liệu theo thời gian: 80% train, 10% validation, 10% test.
+- Batch inference AutoML: bảng BigQuery nguồn tối đa 100 GB.
+- Nếu dữ liệu đã ở BigQuery, có thể train AutoML ngay trong BigQuery ML.
+
+## Nguồn
+
+- [Train a forecast model](https://docs.cloud.google.com/vertex-ai/docs/tabular-data/forecasting/train-model)
+- [Data types and transformations](https://cloud.google.com/vertex-ai/docs/datasets/data-types-tabular)
+- [Batch inference cho AutoML](https://docs.cloud.google.com/vertex-ai/docs/tabular-data/classification-regression/get-batch-predictions)

@@ -1,0 +1,26 @@
+---
+title: "Evals"
+description: "Chấm chất lượng câu trả lời của LLM và hành trình của agent. Tên cũ là Gen AI evaluation service."
+section: vertex-docs
+order: 15
+---
+
+## Là gì
+
+Evals chấm output của LLM và agent bằng ba loại metric:
+
+- **Chấm bằng model**: grounding, safety…
+- **Tính toán**: BLEU, ROUGE.
+- **Tự viết**: metric riêng của team.
+
+Với agent, Evals chấm được cả **hành trình** (trajectory: agent gọi tool nào, theo thứ tự nào) lẫn câu trả lời cuối.
+
+## Input → Output
+
+- **Input**: bộ prompt và câu trả lời (hoặc trace của agent), có thể kèm đáp án tham chiếu.
+- **Output**: điểm theo từng metric.
+
+## Nguồn
+
+- [Gen AI evaluation overview](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/evaluation-overview)
+- [Evaluate agents](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/evaluation-agents)

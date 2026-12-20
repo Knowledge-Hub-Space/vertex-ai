@@ -1,0 +1,131 @@
+---
+title: "[Ingestion] Lab 1 · Nạp file nguồn vào Cloud Storage và BigQuery"
+description: "Đưa CSV và JSONL lên Cloud Storage, nạp vào BigQuery sao cho chạy lại không bị nhân đôi."
+section: labs
+order: 4
+---
+
+## Mục đích
+
+Lab 1 và Lab 2 là giai đoạn đầu tiên: DE dựng pipeline ELT, biến file nguồn thành dữ liệu business dùng được.
+
+| Bước | Việc | Lab |
+|---|---|---|
+| 1 | Đưa file nguồn lên Cloud Storage. Bộ lab tải tay, thay cho tầng ingestion | 1 |
+| 2 | Chạy notebook nạp file vào tầng raw của BigQuery | 1 |
+| 3 | `02a_staging.sql`: raw → staging, làm sạch dữ liệu | 2 |
+| 4 | `02b_marts.sql`: staging → mart, dựng mô hình sao | 2 |
+| 5 | `02c_descriptions.sql`: ghi mô tả cho bảng và cột | 2 |
+
+Kết quả của giai đoạn này là dạng dữ liệu đầu tiên mà Data Platform đưa ra: **bảng**, kèm metadata mô tả nó.
+
+Lab 1 làm bước 1 và 2. File nguồn về theo ngày. Job nạp có thể chạy lại, và nguồn có thể gửi lại file cũ. Việc nạp phải **idempotent**: chạy lại không làm dữ liệu nhân đôi.
+
+## Vì sao dùng thành phần này
+
+- **Cloud Storage** giữ bản gốc. Nạp sai thì nạp lại từ đây, không phải xin nguồn gửi lại.
+- **BigQuery load job** hợp với dữ liệu theo ngày. Streaming chỉ cần khi phải thấy dữ liệu trong vài giây.
+- **Thư mục `dt=YYYY-MM-DD`** cho BigQuery biết file thuộc ngày nào. Cột `dt` tự xuất hiện trong bảng.
+
+## Các bước
+
+**1. Tạo bucket.** Vào Cloud Storage, mục Buckets, bấm **Create**. Tên là `<project ID>-shop`. Vị trí chọn **Region**, rồi `us-central1`. Kiểm soát truy cập để **Uniform**.
+
+**2. Đưa mọi file nguồn lên**, cả bảng, văn bản và ảnh. Mở vài file xem trước, rồi kéo hai thư mục `labs/data/raw` và `labs/data/receipts` vào bucket. Tải thư mục cần Chrome. Xong thì phải thấy đường dẫn dạng `raw/orders/dt=2026-12-14/`.
+
+Mọi file nằm ở Cloud Storage trước, nhưng không phải file nào cũng vào BigQuery:
+
+| File | Ai đọc từ Cloud Storage | Lab |
+|---|---|---|
+| CSV, JSONL trong `raw` | BigQuery, nạp thành bảng | 1 |
+| Ảnh trong `receipts` | Gemini, kết quả ghi thành bảng BigQuery | 5 |
+
+Không tải `data/day2`. Đó là dữ liệu gửi bù của ngày hôm sau, các lab hiện tại chưa dùng tới.
+
+**3. Bật API cho notebook.** Notebook trong BigQuery Studio cần thêm Dataform API và Compute Engine API. Bật trong mục APIs & Services, hoặc:
+
+```bash
+gcloud services enable dataform.googleapis.com compute.googleapis.com
+```
+
+**4. Tải notebook lên GCP.** Vào BigQuery Studio. Trong Explorer, mở project, bấm menu cạnh **Notebooks**, chọn **Upload notebook**. Chọn file `labs/notebooks/01_load_gcs_to_bq.ipynb`, region `us-central1`.
+
+**5. Chạy từng cell**, đọc phần giải thích trước mỗi cell. Cell đầu phải in đúng project lab. Lần kết nối đầu mất vài phút.
+
+**6. Ngắt runtime khi xong.**
+
+<Callout variant="warning" title="Runtime tính tiền theo giờ">
+Runtime mặc định là một máy `e2-standard-4`, khoảng 0,2 USD mỗi giờ, chưa gồm đĩa. Nó chỉ tự tắt sau 180 phút không dùng. Xong việc thì xoá runtime trong Colab Enterprise, mục Runtimes.
+</Callout>
+
+## Notebook làm gì
+
+Notebook chạy trên GCP và tạo một **load job** cho mỗi bảng. Load job đọc file từ Cloud Storage rồi ghi thẳng vào BigQuery:
+
+```python
+config = bigquery.LoadJobConfig(schema=..., write_disposition="WRITE_TRUNCATE")
+config.hive_partitioning = hive          # lấy cột dt từ tên thư mục
+bq.load_table_from_uri("gs://<bucket>/raw/orders/*", "shop_raw.orders", job_config=config)
+```
+
+Không dùng pandas để đọc rồi ghi. Cách đó bị giới hạn bởi bộ nhớ của runtime, và pandas có thể tự đoán sai kiểu dữ liệu.
+
+## Từ notebook tới job hằng ngày
+
+Các bảng được khai báo trong `TABLES`, tách khỏi hàm `load`. Thêm nguồn mới chỉ là thêm một dòng.
+
+| Giai đoạn | Cách chạy |
+|---|---|
+| Đang viết và thử | Chạy tay trong notebook |
+| Chạy theo lịch, ít phụ thuộc | Nút **Schedule** của notebook, chạy bằng service account riêng |
+| Nhiều bước nối nhau, cần chạy lại từng bước | Chuyển hàm `load` thành file `.py`, gọi từ công cụ điều phối như Airflow |
+
+Bộ lab dừng ở giai đoạn đầu. Đừng đặt lịch lúc này, vì mỗi lần chạy đều tốn tiền runtime.
+
+## Tự kiểm tra
+
+| Bảng | Số dòng |
+|---|---|
+| products | 120 |
+| customers | 630 |
+| orders | 2.478 |
+| order_items | 3.775 |
+| returns | 220 |
+| inventory | 480 |
+| reviews | 563 |
+| web_events | 4.799 |
+
+Chạy lại mục 6 và mục 7 của notebook. Số dòng phải giữ nguyên. Sau đó xem trường lồng nhau:
+
+```sql
+SELECT event_type, search.query, search.result_count
+FROM shop_raw.web_events
+WHERE event_type = 'search'
+LIMIT 5;
+```
+
+<Quiz
+  question="Nếu bỏ WRITE_TRUNCATE và chạy cell nạp hai lần thì bảng orders có bao nhiêu dòng?"
+  options={["2.478, BigQuery tự bỏ dòng trùng", "4.956, load job mặc định nối thêm", "Job thứ hai báo lỗi trùng khoá"]}
+  answer={1}
+  explanation="Load job mặc định ghi nối tiếp, và BigQuery không tự kiểm tra khoá trùng. Chống trùng là việc của người thiết kế pipeline."
+/>
+
+## Dễ sai
+
+- `order_ts` được nạp dạng STRING. Nguồn trộn hai định dạng ngày, nếu ép kiểu ngay thì job hỏng. Việc ép kiểu để dành cho Lab 2.
+- Bucket và dataset phải cùng vị trí. Bộ lab dùng `us-central1` cho cả hai.
+- Khi dữ liệu lớn, ghi đè cả bảng mỗi ngày sẽ tốn. Lúc đó chỉ ghi đè một partition ngày.
+
+## Nguồn
+
+- [Nạp dữ liệu Hive partition](https://docs.cloud.google.com/bigquery/docs/hive-partitioned-loads-gcs)
+- [Nạp CSV từ Cloud Storage](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-csv)
+- [Nạp JSON từ Cloud Storage](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-json)
+- [LOAD DATA](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/load-statements)
+- [Tạo dataset](https://docs.cloud.google.com/bigquery/docs/datasets)
+- [Tải file lên Cloud Storage](https://docs.cloud.google.com/storage/docs/uploading-objects)
+- [Tạo và tải notebook lên BigQuery](https://docs.cloud.google.com/bigquery/docs/create-notebooks)
+- [Đặt lịch notebook](https://docs.cloud.google.com/bigquery/docs/orchestrate-notebooks)
+- [Runtime mặc định](https://docs.cloud.google.com/colab/docs/runtimes)
+- [Giá Colab Enterprise](https://cloud.google.com/colab/pricing)

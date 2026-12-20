@@ -1,0 +1,28 @@
+---
+title: "Dữ liệu đi qua từng bước"
+description: "10 yêu cầu đổi trả đi qua Ingest, hai nhánh Transform, Serving, tới agent CSKH."
+section: dp-for-ai
+order: 4
+topic: dp-for-ai
+part: data-flow
+prerequisites: [dp-for-ai/system-flow]
+---
+
+Theo 10 yêu cầu đổi trả của TechMart qua từng thành phần. Ở mỗi bước, để ý dòng nào bị gộp, cột nào được thêm, và **ai tạo ra cột đó**. Mọi số liệu là minh hoạ. <Claim level="illustration" source="docs/dp-for-ai/04-data-flow.md" />
+
+<StepPlayer id="dp-for-ai-flow" />
+
+## Cả hành trình
+
+<DataTrace id="dp-for-ai-flow" />
+
+## Những gì không hiện trong bảng
+
+- **Metadata** của cột `reason_group`: do AI sinh (`vision-v2`, `llm-v3`), không dùng để tự động quyết định khi `confidence` dưới 0.7.
+- **Lineage**: `reason_group` của RT-02 đi từ `raw/RT-02.wav` qua `stt-v1` rồi `llm-v3` với prompt `return-reason v3`.
+- **Vector**: chunk chính sách P-1 (lỗi nhà sản xuất trong 30 ngày được đổi), P-2 (va đập không áp dụng đổi miễn phí), transcript đã che số điện thoại, mỗi chunk mang `customer_id` và ACL.
+- **Đồ thị**: C-01 và C-04 cùng giao tới `ADDR-7`, cộng lại 6 yêu cầu, trong đó 3 là va đập. Mining phát hiện pattern này và nó trở thành feature `shared_address_flag` cho model rủi ro.
+
+<Callout variant="note" title="Vì sao agent cần metadata">
+  Thiếu metadata, agent sẽ coi "pin chai" của RT-10 là sự thật và tự duyệt hoặc tự từ chối. Có metadata, agent biết trường đó do AI sinh với độ tin cậy 0.58, nên đề nghị kiểm tra máy trước.
+</Callout>

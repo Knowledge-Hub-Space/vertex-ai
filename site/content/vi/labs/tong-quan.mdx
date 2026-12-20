@@ -1,0 +1,97 @@
+---
+title: "Tổng quan bộ lab"
+description: "Bài toán, mục tiêu, dữ liệu, môi trường và lộ trình của bộ lab."
+section: labs
+order: 1
+---
+
+Bộ lab dựng một Data Platform cho bán lẻ thời trang đa kênh trên Google Cloud, đi từ file nguồn tới các ứng dụng AI dùng dữ liệu đó.
+
+## Bài toán
+
+Dữ liệu ecom gồm đơn hàng, sản phẩm, khách hàng, hành vi trên app và web, bình luận và phiếu nhập kho. Bộ lab không đi qua mọi dịch vụ của Vertex. Nó trả lời hai câu hỏi: một Data Platform đưa dữ liệu ra cho AI dưới **những dạng nào**, và AI làm việc với dữ liệu theo **những vai nào**.
+
+### Bốn dạng dữ liệu
+
+| Dạng | Trả lời câu hỏi | Thành phần | Lab |
+|---|---|---|---|
+| **Bảng** | Con số chính xác, giá, tồn kho | BigQuery, mô hình sao | 1, 2 |
+| **Vector** | Gần nghĩa với điều khách tả | Agent Retrieval | 6 |
+| **Graph** | Liên quan với nhau qua quan hệ nào | BigQuery Graph | 7 |
+| **Semantic layer** | Con số nghĩa là gì, tính thế nào | Data agent trong BigQuery | 8 |
+
+Semantic layer khác ba dạng còn lại. Bảng, vector và graph đều chứa dữ liệu, đơn vị nhỏ nhất là một dòng, một vector, một node hay một cạnh. Semantic layer không chứa dữ liệu. Nó là lớp ngữ nghĩa cho cả business, đặt trên tầng gold: dữ liệu đã sạch và phản ánh đúng nghiệp vụ. Gold chưa chuẩn thì semantic layer chỉ đặt tên đẹp cho một con số sai.
+
+Cả bốn dạng đều dựng từ cùng một warehouse. **Metadata** là cửa thứ năm, dành cho AI operator. Metadata cũng có mô tả bảng và từ điển dữ liệu, nhưng phủ toàn bộ hệ thống: mọi tầng dữ liệu, schema, lineage, pipeline và lịch sử job. Semantic layer chỉ nói về nghĩa nghiệp vụ của tầng gold.
+
+### Ba vai của AI
+
+| Vai | AI làm gì | Đầu vào → đầu ra |
+|---|---|---|
+| **AI processor** | Biến dữ liệu phi cấu trúc thành bảng | Bình luận, mô tả, ảnh → cột dữ liệu |
+| **AI consumer** | Dùng dữ liệu đã tổ chức để phục vụ người dùng | Bảng, vector, graph, semantic layer → câu trả lời |
+| **AI operator** | Hỗ trợ vận hành chính hệ thống dữ liệu | Metadata, log job, SQL → cảnh báo, chẩn đoán, đề xuất |
+
+| Vai | Bài toán | Kết quả | Thành phần | Lab |
+|---|---|---|---|---|
+| Processor | Bình luận của khách | Bảng: cảm xúc, lý do, tóm tắt | `AI.GENERATE` | 3 |
+| Processor | Mô tả sản phẩm | Bảng: loại vải, hoàn cảnh mặc | Notebook gọi Gemini | 4 |
+| Processor | Ảnh phiếu nhập kho | Bảng: mã hàng, size, số lượng, giá vốn | Notebook gọi Gemini, model đọc ảnh | 5 |
+| Consumer | Hỏi số liệu | Câu trả lời kèm SQL, cùng một định nghĩa ở mọi nơi | Conversational Analytics API | 9 |
+| Consumer | Trợ lý mua sắm | Tìm theo nghĩa, gợi ý mua kèm, giá và tồn kho | ADK | 10 |
+| Operator | Vận hành Data Platform | Kiểm kê, lineage, nguyên nhân job lỗi, tần suất dùng bảng, từ lớp metadata | ADK, `INFORMATION_SCHEMA`, Knowledge Catalog MCP | 11 |
+
+## Mục tiêu
+
+- Dựng một nền dữ liệu dùng chung cho cả ba vai AI, từ ingest tới modeling.
+- Đưa dữ liệu từ warehouse ra đủ bốn dạng, và biết mỗi dạng trả lời được câu hỏi nào.
+- Với mỗi vai của AI, đo được kết quả thay vì chỉ xem AI trả lời.
+
+## Dữ liệu
+
+Dữ liệu từ 01/06/2026 tới 14/12/2026, sinh bằng script, đủ nhỏ để chạy nhanh và rẻ.
+
+| Loại | Nội dung | Định dạng |
+|---|---|---|
+| Giao dịch | Đơn hàng, dòng hàng, hàng trả | CSV |
+| Danh mục | Sản phẩm, khách hàng, tồn kho | CSV |
+| Hành vi | Tìm kiếm, xem, thêm giỏ, mua | JSONL, có trường lồng nhau |
+| Văn bản | Bình luận, chính sách bán hàng | JSONL, TXT |
+| Ảnh | Phiếu nhập kho | PNG |
+
+Quy mô: 120 sản phẩm, 8 nhà cung cấp, 600 khách hàng, 2.450 đơn hàng, 3 kênh bán. Schema, khoá nối và lỗi dữ liệu nằm ở trang [Dữ liệu](/vi/labs/du-lieu).
+
+## Môi trường
+
+SQL và notebook chạy trong BigQuery Studio. Agent ADK chạy trong Cloud Shell. Dữ liệu và dịch vụ AI nằm trong một project Google Cloud riêng cho lab.
+
+<Diagram id="shop-env" />
+
+| Thành phần | Nơi chạy |
+|---|---|
+| SQL, notebook | BigQuery Studio |
+| Agent ADK, lệnh gọi API | Cloud Shell |
+| Lệnh `gcloud`, `bq` chạy lại cả bài | Máy cá nhân, thư mục `labs`, xem Lab 0 |
+| Cloud Storage, BigQuery, Agent Retrieval | `us-central1` |
+| Gemini, data agent, Knowledge Catalog | Gọi qua API |
+
+Ngoài phạm vi: train model, deploy agent và đặt lịch chạy tự động.
+
+Chi phí trừ vào credit của project. Các bài tính tiền theo lượt dùng. Chỉ runtime của notebook tính theo giờ, xoá khi xong.
+
+## Lộ trình
+
+Tên mỗi trang bắt đầu bằng nhãn giai đoạn trong ngoặc vuông, ví dụ `[AI Processor] Lab 3 · …`.
+
+| Giai đoạn | Nhãn | Trang | Kết quả |
+|---|---|---|---|
+| Chuẩn bị | `[Setup]` | Lab 0 | Project lab tách riêng, đã bật API |
+| 1. Dựng pipeline, đưa ra dạng bảng | `[Ingestion]`, `[Transform]` | Lab 1, 2 | File nguồn thành mô hình sao ở `shop_mart`, kèm mô tả bảng và cột |
+| 2. Đặt câu hỏi kinh doanh | `[Business]` | Câu hỏi kinh doanh | Biết câu nào bảng trả lời được, câu nào cần giai đoạn sau |
+| 3. Làm giàu dữ liệu | `[AI Processor]` | Lab 3, 4, 5 | Bình luận, mô tả, ảnh thành cột trong `shop_ai` |
+| 4. Thêm dạng dữ liệu cho AI | `[Serving]` | Lab 6, 7, 8 | Vector, graph và semantic layer, đều dựng từ warehouse |
+| 5. Dùng dữ liệu | `[AI Consumer]` | Lab 9, 10 | Hỏi số liệu, trợ lý mua sắm |
+| 6. Vận hành | `[AI Operator]` | Lab 11 | Agent đọc lớp metadata để kiểm kê, lần lineage, chẩn đoán job lỗi |
+| Dọn dẹp | `[Teardown]` | Lab 12 | Xoá tài nguyên, nhìn lại |
+
+Đọc tiếp: [Dữ liệu](/vi/labs/du-lieu), rồi [Lab 0](/vi/labs/lab-00).

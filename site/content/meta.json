@@ -1,0 +1,26 @@
+{
+  "title": "Vertex AI · DP cho AI",
+  "sections": [
+    {
+      "id": "start",
+      "title": {
+        "vi": "Bắt đầu",
+        "en": "Start"
+      }
+    },
+    {
+      "id": "labs",
+      "title": {
+        "vi": "Lab thực hành",
+        "en": "Labs"
+      }
+    },
+    {
+      "id": "vertex-docs",
+      "title": {
+        "vi": "Tra cứu Vertex",
+        "en": "Vertex reference"
+      }
+    }
+  ]
+}

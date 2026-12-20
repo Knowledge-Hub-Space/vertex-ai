@@ -1,0 +1,41 @@
+---
+title: "Các bậc trưởng thành và công cụ"
+description: "Doanh nghiệp đi qua năm bậc, mỗi bậc sửa một nhóm lỗi. Và mỗi thành phần dùng công cụ gì trên GCP."
+section: dp-for-ai
+order: 6
+topic: dp-for-ai
+part: versions
+prerequisites: [dp-for-ai/system-flow]
+---
+
+Khung này không phải phần mềm nên không có phiên bản. Thay vào đó là **các bậc trưởng thành**: mỗi bậc sửa một nhóm lỗi ở [trang vì sao](/vi/dp-for-ai/problem) và mở thêm contract mới. Chọn một bậc để xem nó sửa gì, ở thành phần nào.
+
+<Versions id="dp-for-ai-versions" />
+
+<Callout variant="warning" title="Không nhảy bậc">
+  Agent ở bậc 4 phụ thuộc gần như mọi thứ ở bậc 1 đến 3. Làm agent khi chưa có master ID và metadata thì sẽ gặp lại đúng các lỗi ở trang 2. Bậc 0 vẫn hợp lệ cho PoC, với điều kiện dữ liệu được đăng ký trong catalog.
+</Callout>
+
+## Thành phần nào dùng công cụ gì
+
+Repo này dùng Google Cloud và Vertex AI để thực hành. Bảng gợi ý dịch vụ cho từng thành phần, kèm lựa chọn mã nguồn mở. <Claim level="background" source="docs/dp-for-ai/06-versions.md" />
+
+Đây là kiến thức nền, chưa được kiểm chứng bằng lab trong repo. Tên và tính năng dịch vụ thay đổi theo thời gian: kiểm tra tài liệu chính thức trước khi dùng.
+
+<Compare
+  columns={["Trên GCP", "Lựa chọn khác"]}
+  rows={[
+    { label: "Raw zone", values: ["Cloud Storage", "S3, ADLS, MinIO"] },
+    { label: "Ingest", values: ["Datastream, Pub/Sub, Dataflow", "Debezium, Kafka, Airbyte"] },
+    { label: "Transform có cấu trúc", values: ["BigQuery + Dataform hoặc dbt", "Spark, dbt"] },
+    { label: "Transform phi cấu trúc", values: ["Gemini trên Vertex AI, Document AI, Speech-to-Text", "OCR, Whisper, LLM mã nguồn mở trên Spark hoặc Ray"] },
+    { label: "Quan hệ", values: ["BigQuery", "Snowflake, Postgres, Iceberg + Trino"] },
+    { label: "Ngữ nghĩa", values: ["Looker (LookML), dbt Semantic Layer", "Cube, MetricFlow"] },
+    { label: "Vector", values: ["Vertex AI Vector Search, BigQuery vector search", "pgvector, Qdrant, Milvus"] },
+    { label: "Đồ thị", values: ["Spanner Graph", "Neo4j, Apache AGE"] },
+    { label: "Metadata, lineage", values: ["Dataplex Universal Catalog", "DataHub, OpenMetadata, OpenLineage"] },
+    { label: "Feature", values: ["Vertex AI Feature Store", "Feast"] },
+    { label: "Contract ML", values: ["Vertex AI Training, Model Registry, Endpoints", "MLflow, Kubeflow"] },
+    { label: "Contract agent", values: ["Vertex AI Agent Builder, ADK", "LangGraph, LlamaIndex"] },
+  ]}
+/>

@@ -1,0 +1,35 @@
+---
+title: "BigQuery"
+description: "Kho dữ liệu chính của Data Platform. Là nơi Vertex đọc dữ liệu và ghi kết quả về nhiều nhất."
+section: vertex-docs
+order: 28
+---
+
+## Vai trò với Vertex
+
+BigQuery thuộc Data Platform, không thuộc Vertex. Nhưng phần lớn đường nối giữa hai bên đi qua nó:
+
+- **L1**: SQL gọi model qua BigQuery AI functions.
+- **L2**: Batch Inference đọc bảng và ghi kết quả về bảng.
+- **L3**: dataset để train, AutoML đọc thẳng bảng.
+- **L4**: model BigQuery ML vào Model Registry.
+- **L5**: Feature Store dùng BigQuery làm offline store.
+- **L8**: Agent Search import bảng (một lần, hoặc định kỳ 1, 3, 5 ngày).
+- **L9**: agent truy vấn qua BigQueryToolset của ADK.
+- **L10**: log của agent và dự đoán ghi về để phân tích.
+- **L11**: baseline cho Model Monitoring.
+
+## Cần biết
+
+- Nhiều thành phần đòi bảng và job/model **cùng region**: BigQuery AI functions, Batch Inference cho Gemini.
+- Việc làm sạch, mô hình hoá và giữ bảng đúng hạn vẫn là của DE; Vertex chỉ đọc bảng đã có.
+
+## Nguồn
+
+Nguồn chi tiết nằm ở trang của từng thành phần. Các trang chính:
+
+- [AI.GENERATE_TEXT](https://docs.cloud.google.com/bigquery/docs/generate-text)
+- [Batch inference cho Gemini](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/model-reference/batch-prediction-api)
+- [About Feature Store](https://docs.cloud.google.com/vertex-ai/docs/featurestore/latest/overview)
+- [Agent Search: create data store](https://docs.cloud.google.com/generative-ai-app-builder/docs/create-data-store-es)
+- [ADK BigQuery tool](https://google.github.io/adk-docs/integrations/bigquery/)

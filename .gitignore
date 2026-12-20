@@ -1,0 +1,10 @@
+# Máy cá nhân
+.DS_Store
+.idea/
+.venv/
+.claude/
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

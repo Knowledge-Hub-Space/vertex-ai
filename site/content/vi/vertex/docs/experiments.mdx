@@ -1,0 +1,25 @@
+---
+title: "Experiments · ML Metadata"
+description: "Ghi lại từng lần chạy thử và nguồn gốc (lineage) của dữ liệu, model."
+section: vertex-docs
+order: 24
+---
+
+## Là gì
+
+- **Experiments** ghi input (thuật toán, tham số, dataset) và output (model, checkpoint, metric) của từng lần chạy, để so sánh các vòng thử. Một lần chạy Pipelines cũng gắn được vào experiment.
+- **ML Metadata** lưu lineage: lần chạy nào dùng dữ liệu nào, sinh ra artifact nào. Mô hình dữ liệu gồm context (một lần thử), execution (một bước), artifact (dữ liệu vào, ra), event (quan hệ giữa artifact và execution).
+
+Với DE: đây là phần "data lineage" cho phía ML.
+
+## Cần biết
+
+- Lineage của artifact trong Pipelines được ghi tự động; code train tự viết thì phải tự ghi.
+- ML Metadata chỉ trong một region, một project. Cần lineage xuyên project thì xem Knowledge Catalog (bật Data Lineage API).
+- Experiments không tính phí riêng, chỉ tính tài nguyên dùng khi chạy.
+
+## Nguồn
+
+- [Introduction to Experiments](https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/experiments/intro-vertex-ai-experiments)
+- [Track lineage of pipeline artifacts](https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/pipelines/lineage)
+- [Introduction to ML Metadata](https://docs.cloud.google.com/vertex-ai/docs/ml-metadata/introduction)

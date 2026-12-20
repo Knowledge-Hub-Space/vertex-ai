@@ -1,0 +1,23 @@
+---
+title: "Cloud Storage"
+description: "Kho file của Data Platform: ảnh, tài liệu, file vector, file JSONL."
+section: vertex-docs
+order: 29
+---
+
+## Vai trò với Vertex
+
+Cloud Storage thuộc Data Platform, không thuộc Vertex. Vertex dùng nó cho dữ liệu dạng file:
+
+- **L2**: Batch Inference đọc file và ghi kết quả JSONL.
+- **L3**: dataset train, file JSONL cho Tuning.
+- **L6**: file vector nạp vào Vector Search (cập nhật batch).
+- **L7**: tài liệu cho RAG Engine (file lẻ hoặc cả thư mục).
+- **L8**: tài liệu cho Agent Search; khi đi qua BigQuery thì bảng chỉ giữ metadata và URI trỏ về Cloud Storage.
+- **L11**: baseline cho Model Monitoring.
+
+## Nguồn
+
+- [RAG data ingestion](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/rag-engine/use-data-ingestion)
+- [Vector Search: update and rebuild](https://docs.cloud.google.com/vertex-ai/docs/vector-search/update-rebuild-index)
+- [Batch inference cho Gemini](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/model-reference/batch-prediction-api)

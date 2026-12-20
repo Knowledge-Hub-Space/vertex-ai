@@ -1,0 +1,38 @@
+---
+title: "Agent Studio"
+description: "Nơi thử prompt, chỉnh system instruction và so sánh model trước khi đưa vào ứng dụng. Tên cũ là Vertex AI Studio."
+section: vertex-docs
+order: 1
+---
+
+## Là gì
+
+Agent Studio là không gian làm việc chung để tìm model, viết và tinh chỉnh prompt, chỉnh system instruction. Trang mở ra là một prompt workspace: viết prompt, chỉnh cấu hình model, xem câu trả lời. Đây là lối đi low-code của nền tảng; lối đi viết code là ADK.
+
+## Làm được gì
+
+- **Viết và sửa prompt**: công cụ ngôn ngữ tự nhiên viết lại prompt hoặc system instruction, có nút tối ưu system instruction một lần bấm.
+- **Lệnh nhanh**: `/prompt` để tạo và tinh chỉnh prompt, `/si` để tối ưu system instruction, `/evaluate` để chấm.
+- **Cấu hình model**: mức suy nghĩ (thinking level), output có cấu trúc, grounding, function calling, bộ lọc an toàn.
+- **So sánh (Compare)**: đổi prompt, model hoặc tham số và xem câu trả lời khác nhau thế nào; bản mới so được nhiều prompt cạnh nhau.
+
+## Input → Output
+
+- **Input**: prompt, system instruction, file mẫu.
+- **Output**: prompt và cấu hình đã thử xong, đem dùng ở MaaS, BigQuery AI functions hoặc agent.
+
+## Nối với Data Platform
+
+Agent Studio không đọc hay ghi bảng của Data Platform. Nó là bước thử trước: prompt tốt ở đây sau đó chạy trong SQL (L1), trong Batch Inference (L2) hoặc trong agent.
+
+## Cần biết
+
+- Trang Compare cũ không hỗ trợ prompt có media, hay prompt chat nhiều lượt.
+- Tên model mặc định đổi theo thời gian; xem tài liệu hiện hành trước khi ghi vào tài liệu nội bộ.
+
+## Nguồn
+
+- [Agent Studio overview](https://docs.cloud.google.com/gemini-enterprise-agent-platform/agent-studio/overview)
+- [Agent Studio capabilities](https://docs.cloud.google.com/gemini-enterprise-agent-platform/agent-studio/agent-studio-capabilities)
+- [Compare prompts](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/prompts/compare-prompts)
+- [Bảng đổi tên](https://docs.cloud.google.com/gemini-enterprise-agent-platform/vertex-ai-name-changes)

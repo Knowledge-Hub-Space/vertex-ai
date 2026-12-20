@@ -1,0 +1,33 @@
+---
+title: "Feature Store"
+description: "Phục vụ giá trị feature mới nhất cho model realtime. Dữ liệu gốc nằm ở BigQuery."
+section: vertex-docs
+order: 6
+---
+
+## Là gì
+
+Feature Store bản mới không tự giữ dữ liệu gốc: **BigQuery là offline store**. Online store chứa các *feature view*, phục vụ giá trị mới nhất cho model gọi realtime. Có theo dõi bất thường của feature.
+
+## Input → Output
+
+- **Input**: bảng feature trong BigQuery, mỗi dòng có entity ID.
+- **Output**: giá trị feature mới nhất theo entity, đọc với độ trễ thấp.
+
+## Nối với Data Platform
+
+- **L5**: bảng feature ở lớp serving của BigQuery → Feature Store → online qua Bigtable. Vai **AI consumer**.
+- RAG Engine có thể dùng Feature Store (BigQuery) làm vector DB.
+
+## Cần biết
+
+- Online serving kiểu **Optimized** bị deprecate: chỉ vá lỗi nghiêm trọng từ 17/05/2026, tắt hẳn ngày **17/02/2027**. Google khuyên chuyển sang **Bigtable online serving**.
+- Đồng bộ liên tục (gần realtime) từ BigQuery chỉ có với Bigtable. Bigtable online serving không quản lý embedding.
+- Với Bigtable, dòng bị xoá ở bảng nguồn vẫn còn trong feature view sau khi sync; muốn xoá phải xoá cả feature view.
+- Feature view trỏ thẳng vào bảng thì không có lịch sử, mỗi dòng phải có entity ID duy nhất.
+
+## Nguồn
+
+- [About Feature Store](https://docs.cloud.google.com/vertex-ai/docs/featurestore/latest/overview)
+- [Online serving types](https://docs.cloud.google.com/vertex-ai/docs/featurestore/latest/online-serving-types)
+- [Create feature view](https://cloud.google.com/vertex-ai/docs/featurestore/latest/create-featureview)

@@ -1,0 +1,92 @@
+---
+title: "[Transform] Lab 2 · Làm sạch dữ liệu và dựng mô hình sao"
+description: "Làm sạch ở staging, dựng mô hình sao ở mart, chốt một định nghĩa doanh thu, ghi mô tả cho bảng và cột."
+section: labs
+order: 5
+---
+
+## Mục đích
+
+Lab 2 làm bước 3 tới 5 của giai đoạn đầu: raw → staging → mart, rồi ghi mô tả. Sau lab này, tầng `shop_mart` là dữ liệu sẵn sàng cho business: đã sạch, theo mô hình sao, có mô tả cho từng bảng và cột.
+
+| Bước | File | Việc |
+|---|---|---|
+| raw → staging | `02a_staging.sql` | Bỏ dòng trùng, gom mã không khớp vào `UNKNOWN`, thống nhất cách viết, ép kiểu ngày |
+| staging → mart | `02b_marts.sql` | Dựng bảng fact, dimension và doanh số theo ngày |
+| Metadata | `02c_descriptions.sql` | Ghi mô tả bảng và cột, thứ mà người và agent đọc để hiểu dữ liệu |
+
+Doanh thu tháng 11 có ba cách tính: 380,8 triệu (mọi đơn, theo giá niêm yết), 344,7 triệu (bỏ đơn huỷ) và 309,3 triệu (trừ thêm giảm giá và hoàn tiền). Các báo cáo chỉ khớp nhau khi dùng chung một định nghĩa.
+
+Semantic layer ở Lab 8 cũng dựa trên định nghĩa này, để agent viết SQL đúng.
+
+## Vì sao thiết kế thế này
+
+| Tầng | Việc | Dạng |
+|---|---|---|
+| `shop_raw` | Giữ nguyên như nguồn | Bảng |
+| `shop_stg` | Sửa lỗi, mỗi view sửa đúng một bảng | View |
+| `shop_mart` | Mô hình sao, định nghĩa chung | Bảng |
+
+Bảng chính là `fct_order_item`, **mỗi dòng là một sản phẩm trong một đơn**. Chọn mức này vì các chỉ số cần tính xoay quanh sản phẩm và nhà cung cấp. Nếu mỗi dòng là một đơn thì không tính được tỷ lệ trả hàng theo sản phẩm.
+
+## Các bước
+
+**1. Tự tìm lỗi trong raw trước.** Thử trả lời bằng SQL: có bao nhiêu `order_id` bị trùng? Có mấy cách viết "Hồ Chí Minh"? `order_ts` có mấy định dạng? Sản phẩm nào bán ra mà không có trong danh mục?
+
+**2. Dựng staging, rồi đọc xem từng lỗi được sửa thế nào.**
+
+```bash
+scripts/run_sql.sh sql/02a_staging.sql
+```
+
+**3. Dựng mart.**
+
+```bash
+scripts/run_sql.sh sql/02b_marts.sql
+```
+
+Doanh thu thuần chỉ được định nghĩa ở một chỗ. Đây là bản rút gọn, trong file giảm giá còn được chia từ cấp đơn xuống từng dòng hàng:
+
+```sql
+IF(status = 'cancelled', 0, gross_amount - discount_amount - refund_amount) AS net_revenue
+```
+
+**4. Ghi mô tả cho bảng và cột.** Agent sẽ đọc các mô tả này để viết SQL.
+
+```bash
+scripts/run_sql.sh sql/02c_descriptions.sql
+```
+
+Mỗi lệnh `scripts/run_sql.sh` đều thay được bằng cách mở file trong BigQuery Studio rồi bấm **Run**, như Lab 0.
+
+## Tự kiểm tra
+
+- `fct_order_item` có 3.775 dòng, bằng đúng `shop_raw.order_items`. Nhiều hơn nghĩa là một phép JOIN đã nhân dòng.
+- `stg_orders` có 2.450 đơn, ít hơn raw 28 dòng trùng.
+- Doanh thu thuần tháng 11 là 309.283.256 đồng:
+
+```sql
+SELECT SUM(net_revenue) FROM shop_mart.fct_order_item
+WHERE order_date BETWEEN '2026-11-01' AND '2026-11-30';
+```
+
+- Trong BigQuery Studio, mở bảng `shop_mart.fct_order_item`, tab **Schema**: cột nào cũng có mô tả.
+
+Trang tiếp theo, [Câu hỏi kinh doanh](/vi/labs/bai-toan), đặt các câu hỏi thật lên tầng mart này.
+
+<Quiz
+  question="Tính tỷ lệ trả hàng thì mẫu số nên là gì?"
+  options={["Mọi dòng hàng đã đặt", "Dòng hàng thuộc đơn đã giao", "Số đơn hàng"]}
+  answer={1}
+  explanation="Đơn huỷ và đơn đang giao chưa thể bị trả. Đưa chúng vào mẫu số sẽ làm tỷ lệ thấp giả."
+/>
+
+## Dễ sai
+
+- Cộng `discount_amount` sau khi JOIN đơn với dòng hàng: đơn có ba sản phẩm thì giảm giá bị tính ba lần. Vì vậy phải chia giảm giá xuống từng dòng.
+- Bỏ các dòng không khớp danh mục. Năm dòng hàng mã `P999` là tiền thật, nên chúng được gom vào `UNKNOWN` thay vì biến mất.
+- `mart_daily_sales` có đủ mọi ngày và kênh, kể cả ngày 0 đơn. Nếu chỉ GROUP BY, ngày mất dữ liệu sẽ không hiện ra để mà thấy.
+
+## Nguồn
+
+- [Cú pháp DDL của BigQuery](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/data-definition-language)

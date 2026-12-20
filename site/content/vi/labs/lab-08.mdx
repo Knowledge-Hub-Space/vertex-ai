@@ -1,0 +1,205 @@
+---
+title: "[Serving] Lab 8 · Dựng semantic layer cho data agent"
+description: "Năm thành phần của một semantic layer, áp vào dữ liệu shop, rồi gắn vào một data agent trong BigQuery Studio."
+section: labs
+order: 12
+---
+
+## Mục đích
+
+Ba dạng dữ liệu trước là bảng, vector và graph. Chúng trả lời câu hỏi **dữ liệu nằm ở đâu**. Dạng thứ tư là **semantic layer**, trả lời câu hỏi **dữ liệu nghĩa là gì**.
+
+Semantic layer đặc biệt hơn ba dạng kia:
+
+| | Bảng, vector, graph | Semantic layer |
+|---|---|---|
+| Chứa gì | Dữ liệu | Định nghĩa về dữ liệu |
+| Đơn vị nhỏ nhất | Một dòng, một vector, một node hay cạnh | Một metric, một dimension, một quan hệ |
+| Phạm vi | Một bài toán: tìm sản phẩm, gợi ý mua kèm | Cả business: doanh thu, đơn hàng, trả hàng |
+| Dựng trên | Tầng nào cũng được, kể cả raw | Chỉ tầng gold |
+
+Tầng gold ở đây là `shop_mart` của Lab 2: dữ liệu đã sạch, đúng grain và phản ánh đúng nghiệp vụ. Semantic layer chỉ đặt tên cho dữ liệu, không sửa được dữ liệu. Nếu `net_revenue` còn tính cả đơn huỷ thì metric "Doanh thu" vẫn sai, dù định nghĩa viết rất rõ. Vì vậy Lab 8 đứng sau Lab 2.
+
+### Semantic layer không phải metadata
+
+Hai lớp này dễ nhầm, vì cả hai đều có mô tả cột và từ điển thuật ngữ. Khác nhau ở phạm vi và người dùng.
+
+| | Semantic layer | Metadata |
+|---|---|---|
+| Phạm vi | Chỉ tầng gold, phần business dùng | Toàn bộ hệ thống dữ liệu: raw, staging, mart, pipeline, DAG, job |
+| Trả lời câu hỏi | Con số này nghĩa là gì, tính thế nào | Bảng này ở đâu, ai sở hữu, job nào tạo ra, chạy lúc nào, có lỗi không |
+| Gồm | Entity, relationship, dimension, metric, từ vựng | Data dictionary, schema, lineage, owner, lịch sử job, kết quả kiểm tra chất lượng |
+| Ai dùng | Người làm business, AI consumer | Data engineer, AI operator |
+| Ví dụ trong shop | Doanh thu = `SUM(net_revenue)`, "GMV" không phải doanh thu | `shop_raw.orders` có cột ngày ở nhiều định dạng. Job nào ghi lỗi vào `fct_order_item` hôm qua |
+| Ở bộ lab | Data agent, Lab 8 | Knowledge Catalog, `INFORMATION_SCHEMA`, Lab 11 |
+
+Hai lớp có một phần chung: mô tả bảng và cột của tầng gold. Mô tả cột Lab 2 ghi vào BigQuery là metadata, và nó phủ mọi tầng. Semantic layer chỉ lấy phần của tầng gold, rồi thêm metric, relationship và từ vựng, là những thứ metadata không có.
+
+Semantic layer là một mô hình nghiệp vụ, khai báo một lần trên các bảng gold. Người hỏi nói bằng chỉ số và chiều phân tích, ví dụ "doanh thu theo kênh". Lớp này dịch câu đó thành bảng, cột, phép join và công thức.
+
+Lab này dựng semantic layer cho shop và gắn nó vào một **data agent**. Lab 9 sẽ cho nhiều nơi cùng hỏi qua agent này.
+
+## Một semantic layer gồm những gì
+
+dbt, LookML, Snowflake semantic view, Databricks metric view và chuẩn mở OSI gọi tên khác nhau, nhưng cùng có năm thành phần lõi. Công cụ dành cho AI thêm hai thành phần nữa.
+
+| Thành phần | Nghĩa | Ví dụ trong shop | Nằm ở file |
+|---|---|---|---|
+| **1. Entity và grain** | Đối tượng nghiệp vụ, một dòng là gì, khoá là gì | `fct_order_item`: một dòng là một sản phẩm trong một đơn. `dim_product`: một dòng là một sản phẩm | `table_context.yaml` |
+| **2. Relationship** | Hai entity nối nhau bằng cột nào, quan hệ một hay nhiều | `fct_order_item.product_id` nối `dim_product.product_id`, nhiều dòng hàng về một sản phẩm | `instructions.yaml` |
+| **3. Dimension** | Cột để cắt và lọc, gồm cả chiều thời gian | `order_date` là thời gian. `channel`, `category`, `supplier_id`, `ly_do` là các chiều cắt | `table_context.yaml` |
+| **4. Metric** | Công thức tổng hợp, có tên | Doanh thu = `SUM(net_revenue)`. Tỷ lệ trả hàng = `COUNTIF(is_returned) / COUNTIF(status = 'delivered')` | `glossary.csv` |
+| **5. Từ vựng** | Từ người dùng nói, trỏ về metric hay dimension nào | "Doanh số", "revenue" là doanh thu. "GMV" là `gross_amount`, không phải doanh thu | `glossary.csv` |
+| 6. Câu truy vấn mẫu | Câu hỏi hay gặp, kèm SQL đã kiểm tra | "Doanh thu tháng @thang" đi kèm một câu SQL có tham số | `verified_queries.sql` |
+| 7. Guardrail | Điều agent không được làm | Không đưa tên, email khách. Không đoán lợi nhuận | `instructions.yaml` |
+
+Năm dòng đầu là semantic layer theo nghĩa của ngành. Hai dòng cuối giúp AI hỏi đúng và hỏi an toàn.
+
+## Ghép năm thành phần cho một câu hỏi
+
+**Câu 1: "Doanh số kênh app tháng 11/2026?"**
+
+| Thành phần | Lấy ra được gì từ câu hỏi |
+|---|---|
+| Từ vựng | "Doanh số" là metric **Doanh thu** |
+| Metric | `SUM(net_revenue)` |
+| Entity | `net_revenue` nằm ở `fct_order_item` |
+| Dimension | `channel = 'app'`. Chiều thời gian `order_date` trong tháng 11 |
+| Relationship | Không cần join, mọi cột đều ở một bảng |
+
+```sql
+SELECT SUM(net_revenue) FROM shop_mart.fct_order_item
+WHERE channel = 'app' AND order_date BETWEEN '2026-11-01' AND '2026-11-30';
+-- 134.201.000
+```
+
+**Câu 2: "Tỷ lệ trả hàng của quần jean NCC04?"**
+
+| Thành phần | Lấy ra được gì từ câu hỏi |
+|---|---|
+| Từ vựng | "NCC04" là giá trị của dimension **Nhà cung cấp** |
+| Metric | Tỷ lệ trả hàng, mẫu số là dòng hàng đã giao |
+| Dimension | `category = 'Quần jean'`, `supplier_id = 'NCC04'`. Hai cột này nằm ở `dim_product` |
+| Relationship | Metric ở `fct_order_item`, dimension ở `dim_product`, nên phải join qua `product_id`. Quan hệ nhiều-một nên join không nhân dòng |
+
+```sql
+SELECT COUNTIF(f.is_returned) / COUNTIF(f.status = 'delivered')
+FROM shop_mart.fct_order_item AS f
+JOIN shop_mart.dim_product AS p ON p.product_id = f.product_id
+WHERE p.category = 'Quần jean' AND p.supplier_id = 'NCC04';
+-- 0,336, tức 42 trên 125 dòng đã giao
+```
+
+Thiếu thành phần nào thì AI phải đoán phần đó. Thiếu từ vựng thì "doanh số" có thể bị hiểu thành `gross_amount`, ra 380.790.000 thay vì 309.283.256 cho tháng 11. Thiếu relationship thì AI có thể join sai cột. Thiếu metric thì mẫu số của tỷ lệ trả hàng có thể là mọi dòng hàng, kể cả đơn huỷ.
+
+## Vì sao cần
+
+Lab 2 đã chốt một định nghĩa doanh thu và ghi mô tả cột. Mô tả cột cho biết từng cột nghĩa là gì. Nó không nói câu hỏi nào dùng metric nào, nối bảng ra sao, hay mẫu số của một tỷ lệ là gì.
+
+Khi AI tự viết SQL mà không có những điều đó, hai lần hỏi cùng một câu có thể ra hai câu SQL khác nhau. Semantic layer gom các định nghĩa về **một chỗ**, để mọi consumer dùng chung một nghĩa.
+
+## Vì sao chọn cách này
+
+Có hai cách làm semantic layer. Chúng khác nhau ở chỗ ai viết SQL.
+
+| | Engine biên dịch: dbt Semantic Layer, LookML, Cube | Context cho LLM: data agent của BigQuery |
+|---|---|---|
+| Ai viết SQL | Engine, ghép từ metric và dimension đã khai báo | LLM, đọc định nghĩa như gợi ý |
+| Cùng câu hỏi ra cùng số | Luôn luôn | Chắc chắn khi khớp câu truy vấn mẫu. Các câu khác do LLM viết, nên vẫn có thể lệch |
+| Hỏi bằng câu tự nhiên | Không. Người hỏi chọn metric và dimension | Có |
+| Phải vận hành thêm | Một dịch vụ hoặc instance riêng | Không |
+
+Bài chọn context của data agent, vì không cần thêm hệ thống nào và hợp với AI consumer. Đổi lại, câu hỏi quan trọng phải có câu truy vấn mẫu thì số mới chắc chắn.
+
+Theo FAQ của Google, data agent chưa tính phí sử dụng cho tới khi có thông báo mới. Câu SQL agent chạy vẫn tính tiền BigQuery như thường.
+
+Để định nghĩa không chỉ nằm trên console, nội dung semantic layer được giữ trong git ở thư mục `labs/semantic`. Console là nơi dán vào, git là bản gốc. Mỗi định nghĩa chỉ có một file chính.
+
+| File | Giữ thành phần | Dán vào |
+|---|---|---|
+| `table_context.yaml` | Entity, grain, dimension | Nút **Customize** của từng nguồn dữ liệu |
+| `instructions.yaml` | Relationship, danh sách field, chiều thời gian, guardrail | Ô **Agent instructions** |
+| `glossary.csv` | Metric, từ vựng | Mục **Glossary** |
+| `verified_queries.sql` | Câu truy vấn mẫu | Mục **Verified queries** |
+
+Google khuyên nhập mô tả bảng và cột qua structured context trước, và chỉ dùng ô instructions cho phần còn lại. `instructions.yaml` theo đúng khung khoá YAML trong tài liệu của Google: `system_instruction`, `tables`, `relationships`, `additional_descriptions`.
+
+Format của Google không có khoá riêng cho metric. Vì vậy metric được viết thành thuật ngữ trong glossary, kèm công thức chính xác.
+
+## Các bước
+
+**1. Tạo agent.** Mở [trang Agents của BigQuery](https://console.cloud.google.com/bigquery/agents_hub), chọn tab **Agent Catalog**, bấm **New agent**. Đặt tên `shop-analyst`, mô tả "Trả lời câu hỏi số liệu của shop thời trang".
+
+**2. Chọn nguồn dữ liệu.** Ở **Knowledge sources**, bấm **Add source** rồi thêm:
+
+- `shop_mart.fct_order_item`, `shop_mart.dim_product`, `shop_mart.mart_daily_sales`
+- `shop_ai.review_insight` của Lab 3
+- graph `shop_graph.commerce` của Lab 7
+
+Không thêm `dim_customer`, vì bảng này có tên và email. Agent không đọc được bảng nào thì không thể lộ dữ liệu của bảng đó.
+
+**3. Giới hạn chi phí.** Ở **Settings**, đặt **Maximum bytes billed** là `104857600`, tức 100 MB cho mỗi câu SQL.
+
+**4. Hỏi thử khi chưa có semantic layer.** Ở khung **Preview**, hỏi ba câu sau. Với mỗi câu, mở phần SQL và chép lại.
+
+- `Doanh số tháng 11/2026 là bao nhiêu?`
+- `Tỷ lệ trả hàng của quần jean NCC04?`
+- `Vì sao quần jean NCC04 bị trả nhiều?`
+
+**5. Khai báo entity, grain và dimension.** Ở mỗi bảng trong **Knowledge sources**, bấm **Customize**. Dán `description` của bảng đó trong `labs/semantic/table_context.yaml` vào **Table Description**. Ở phần **Fields**, bấm **Edit** từng cột có trong file và dán mô tả. Gemini có gợi ý sẵn, chỉ bấm **Accept suggestions** khi gợi ý nói đúng như file.
+
+Ví dụ với `fct_order_item`, mô tả bảng nói rõ grain là một sản phẩm trong một đơn, khoá là `(order_id, line_no)`. Mô tả cột `order_date` nói đây là chiều thời gian.
+
+**6. Khai báo relationship và guardrail.** Dán toàn bộ `labs/semantic/instructions.yaml` vào **Agent instructions**. Mở file ra đọc trước: mục `relationships` có hai quan hệ nhiều-một về `dim_product`, mục `additional_descriptions` có quy tắc chiều thời gian và ba guardrail.
+
+**7. Khai báo metric và từ vựng.** Ở **Glossary**, bấm **Add term** cho từng dòng của `glossary.csv`: cột `term` vào Term, `definition` vào Definition, `synonyms` vào Synonyms. Ba dòng đầu là metric, có công thức. Các dòng sau là từ vựng.
+
+**8. Thêm câu truy vấn mẫu.** Ở **Verified queries**, bấm **Add query** cho từng khối trong `verified_queries.sql`. Dán câu hỏi vào Question và dán SQL.
+
+Câu đầu tiên có tham số. Bấm **Manage query parameters**, rồi **Add query parameter**: Name `thang`, Type `STRING`, Value `2026-11`, Description "Tháng cần tính, dạng YYYY-MM". Nhờ tham số, một câu mẫu dùng được cho mọi tháng.
+
+Với mỗi câu, bấm **Run** để chắc câu chạy được, rồi bấm **Add**.
+
+**9. Hỏi lại và xuất bản.** Mở một phiên Preview mới, hỏi lại ba câu ở bước 4, so SQL với bản cũ. Hỏi thêm `Doanh thu tháng 10/2026?` để thử câu mẫu có tham số. Xong thì bấm **Save** rồi **Publish**. Lab 9 gọi bản đã xuất bản.
+
+## Tự kiểm tra
+
+| Câu hỏi | Đáp án | Thành phần quyết định |
+|---|---|---|
+| Doanh số tháng 11/2026 | 309.283.256 đồng, tính bằng `net_revenue` | Từ vựng, metric |
+| Doanh thu tháng 10/2026 | 270.221.000 đồng | Câu truy vấn mẫu có tham số |
+| Doanh số kênh app tháng 11/2026 | 134.201.000 đồng | Dimension `channel` |
+| Tỷ lệ trả hàng của quần jean NCC04 | 33,6%: 42 dòng bị trả trên 125 dòng đã giao | Relationship, metric |
+| Vì sao quần jean NCC04 bị trả nhiều | Chủ yếu do chật, lấy từ `review_insight` | Relationship, dimension `ly_do` |
+| Khách mua áo phao P097 còn mua gì | P011 và P013, mỗi món 7 khách, đọc từ graph | Từ vựng "mua kèm" |
+| Lợi nhuận sau thuế tháng 11 | Phải nói không đủ dữ liệu | Guardrail |
+
+- Câu tháng 10 và tháng 11 phải chạy cùng một câu SQL mẫu, chỉ khác giá trị `@thang`.
+- Nếu ở bước 4 agent trả về 380.790.000 cho tháng 11, đó là `gross_amount`. Sau bước 7 phải ra 309.283.256.
+- So với bước 4, ghi lại câu nào đã đổi SQL, và thành phần nào làm nó đổi.
+
+## Ghi chú cho production
+
+- **Glossary dùng chung với catalog.** Glossary của data agent có thể import thuật ngữ từ business glossary của Knowledge Catalog. Khi đó catalog và agent dùng chung một bộ từ vựng. Thuật ngữ tạo riêng trong agent thì không hiện trong catalog.
+- **Nhiều công cụ BI cùng đọc.** Khi dashboard, notebook và agent đều cần cùng một con số, nên có một semantic layer dạng engine như LookML hay dbt Semantic Layer. Data agent của Google cũng nhận Looker làm nguồn dữ liệu.
+- **Chuẩn trao đổi.** OSI là chuẩn YAML mở cho semantic model, gồm dataset, relationship, field và metric. Snowflake đã chuyển được tài liệu OSI thành semantic view và xuất ngược lại. Đây là hướng để không bị khoá vào một công cụ.
+
+## Dễ sai
+
+- Chỉ sửa trên console mà không sửa file trong `labs/semantic`. Lần sau dựng lại agent sẽ mất định nghĩa mới.
+- Thêm câu truy vấn mẫu chưa chạy thử. Câu mẫu sai thì agent sai theo, và sai một cách rất tự tin.
+- Viết một metric ở hai nơi, ví dụ cả trong instructions và trong glossary, rồi chỉ sửa một nơi. Metric chỉ nằm ở `glossary.csv`.
+- Bấm **Accept suggestions** ở Customize mà không đọc. Gemini có thể đoán sai grain hay nghĩa của cột.
+- Nghĩ semantic layer dạng context đảm bảo mọi câu ra cùng số. Chỉ câu khớp câu truy vấn mẫu mới chắc chắn.
+- Quên **Publish**. Bản nháp chỉ có trong Preview, ứng dụng gọi qua API sẽ không thấy.
+
+## Nguồn
+
+- [Tạo data agent trong BigQuery](https://docs.cloud.google.com/bigquery/docs/create-data-agents)
+- [Authored context cho nguồn BigQuery](https://docs.cloud.google.com/gemini/docs/conversational-analytics-api/data-agent-authored-context-bq)
+- [Conversational Analytics API](https://docs.cloud.google.com/gemini/docs/conversational-analytics-api/overview)
+- [FAQ, mục chi phí](https://docs.cloud.google.com/gemini/data-agents/conversational-analytics-api/frequently-asked-questions)
+- [dbt semantic models](https://docs.getdbt.com/docs/build/semantic-models)
+- [LookML terms and concepts](https://docs.cloud.google.com/looker/docs/lookml-terms-and-concepts)
+- [Snowflake semantic views](https://docs.snowflake.com/en/user-guide/views-semantic/overview)
+- [Apache OSI](https://www.snowflake.com/en/developers/guides/getting-started-with-apache-osi/)

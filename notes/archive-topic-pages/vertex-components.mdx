@@ -1,0 +1,14 @@
+---
+title: "Vertex AI · Thành phần và cách nối với Data Platform"
+description: "Bản nháp brainstorm: Vertex AI (nay là Gemini Enterprise Agent Platform) gồm những thành phần nào, gom thành lớp nào, và nối với Data Platform ở đâu."
+section: start
+order: 2
+---
+
+Vertex AI đã đổi tên thành **Gemini Enterprise Agent Platform**. Diagram dùng tên mới, kèm tên cũ trong phần giải thích của từng thành phần.
+
+Vertex chia thành bốn lớp theo luồng: **V1 Model**, **V2 Build & Train**, **V3 Knowledge**, **V4 Serve & Agent**. Lớp **V5 Govern & Operate** chạy xuyên suốt. Bên trái là Data Platform trên GCP. Các đường có mã L1–L11 là những điểm Vertex lấy dữ liệu từ Data Platform hoặc trả kết quả về. Bấm vào từng thành phần để xem nó làm gì và giới hạn của nó.
+
+<Diagram id="vertex-components" />
+
+Nguồn, bảng phân loại và danh sách giới hạn nằm ở `notes/vertex-ai-components.md`.

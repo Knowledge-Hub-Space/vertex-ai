@@ -1,0 +1,9 @@
+term,definition,synonyms
+Doanh thu,"Chỉ số. SUM(fct_order_item.net_revenue). Doanh thu thuần: bỏ đơn huỷ, trừ giảm giá, trừ hoàn tiền. Hỏi doanh thu mà không nói rõ thì dùng chỉ số này.","doanh thu thuần, doanh số, revenue"
+Số đơn,"Chỉ số. COUNT(DISTINCT fct_order_item.order_id). Hỏi theo từng ngày thì dùng SUM(mart_daily_sales.orders).","số đơn hàng, orders"
+Tỷ lệ trả hàng,"Chỉ số. COUNTIF(is_returned) / COUNTIF(status = 'delivered') trên fct_order_item. Mẫu số là dòng hàng đã giao, không phải mọi dòng hàng.","tỷ lệ hoàn hàng, return rate"
+Giá trị hàng theo giá niêm yết,"Cột gross_amount, gồm cả đơn huỷ. Không phải doanh thu.","gross, GMV"
+Kênh,"Cột channel: app, web, store (cửa hàng).","kênh bán, channel"
+Nhà cung cấp,"Cột supplier_id của dim_product, mã NCC01 đến NCC08.","NCC, supplier"
+Bình luận tiêu cực,"Dòng của review_insight có cam_xuc = tieu_cuc. Lý do nằm ở cột ly_do.","review xấu, đánh giá tiêu cực"
+Mua kèm,"Khách đã mua sản phẩm A cũng mua sản phẩm B. Đọc từ graph shop_graph.commerce, cạnh Bought.","mua cùng, thường mua với"

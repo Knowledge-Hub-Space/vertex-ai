@@ -1,0 +1,97 @@
+---
+title: "[AI Processor] Lab 5 · Đọc ảnh phiếu nhập kho thành bảng"
+description: "Cùng sáu bước với Lab 4, đầu vào là ảnh. Model đọc được ảnh nên không cần bước OCR riêng. SQL đối chiếu kết quả."
+section: labs
+order: 9
+---
+
+## Mục đích
+
+Phiếu nhập kho được lưu dạng ảnh scan. Số lượng và giá vốn trên phiếu không vào được kho dữ liệu, trong khi danh mục đang thiếu giá vốn của ba sản phẩm.
+
+Lab này vẫn là AI processor như Lab 3 và Lab 4, nhưng cho dữ liệu ảnh. Kết quả là bảng `shop_ai.goods_receipt_line`, mỗi dòng là một dòng hàng trên phiếu:
+
+| Cột | Nghĩa | Ví dụ |
+|---|---|---|
+| receipt_id, receipt_date, supplier_id | Phần đầu phiếu | PN007, 2026-09-18, NCC07 |
+| product_id, size, quantity, unit_cost | Một dòng hàng | P063, M, 10, 164.000 |
+| printed_total | Tổng tiền in trên phiếu | 31.060.000 |
+| source_uri | Đường dẫn ảnh gốc | gs://…/receipts/PN007.png |
+| model, prompt_version, processed_at | Model nào, prompt nào, lúc nào sinh ra dòng này | gemini-3.5-flash-lite, v1 |
+
+Ví dụ lấy từ dòng đầu của phiếu PN007.
+
+## Sáu bước, đầu vào là ảnh
+
+Luồng giống hệt Lab 4. Chỗ khác là model phải đọc được ảnh. Gemini là model đa phương thức, nhận ảnh trực tiếp, nên không cần bước OCR tách chữ trước.
+
+| Bước | Lab 4, văn bản | Lab 5, ảnh |
+|---|---|---|
+| 1. Load dữ liệu | Đọc mô tả từ BigQuery | Liệt kê ảnh trong `receipts/`. Model đọc ảnh thẳng từ `gs://`, notebook không tải ảnh về |
+| 2. Prompt | Nghĩa của 7 nhãn | Yêu cầu **chép lại, không tự tính, không tự sửa**, kèm định dạng ngày và số tiền kiểu Việt Nam |
+| 3. AI model | Gemini, chỉ gửi chữ | Gemini, gửi ảnh kèm prompt |
+| 4. Xử lý kết quả | Kiểm tra mã, chuẩn hoá chữ | Tách mỗi phiếu thành các dòng hàng, giữ `source_uri` |
+| 5. Lưu file | `ai/product_attribute/` | `ai/goods_receipt_line/` |
+| 6. Load vào warehouse | `shop_ai.product_attribute` | `shop_ai.goods_receipt_line` |
+
+Phép kiểm tra tổng tiền không nằm trong notebook. Nó nằm ở SQL, sau khi dữ liệu đã vào bảng, để model không có cơ hội tự sửa cho khớp.
+
+### Khi dùng model chuyên biệt thay cho LLM
+
+Gemini làm được nhiều việc với một prompt. Với bài toán hẹp và lặp lại, model chuyên biệt thường ổn định hơn và rẻ hơn mỗi lần gọi. Luồng khi đó thêm một bước tiền xử lý:
+
+**Load dữ liệu → Tiền xử lý → Model chuyên biệt → Xử lý kết quả → Lưu file → Load vào warehouse**
+
+| Bước | Việc |
+|---|---|
+| Tiền xử lý | Đưa đầu vào về đúng dạng model cần: xoay và cắt ảnh, đổi kích thước, tách PDF thành từng trang |
+| Model chuyên biệt | Model chỉ làm một việc, nhận đầu vào và trả đầu ra theo định dạng cố định của nó |
+| Xử lý kết quả | Đổi đầu ra của model về schema của bảng đích |
+
+| Bài toán | Model chuyên biệt | Khi nào chọn thay cho LLM |
+|---|---|---|
+| Đọc hoá đơn, phiếu theo mẫu cố định | Processor của [Document AI](https://docs.cloud.google.com/document-ai/docs/overview) | Mẫu phiếu ít thay đổi, khối lượng lớn |
+| Phân loại ảnh sản phẩm, phát hiện lỗi hàng | Model ảnh tự train, xem [AutoML](/vi/vertex/docs/automl) | Có dữ liệu đã gán nhãn, cần kết quả ổn định |
+| Nhận dạng giọng nói, dịch | [API có sẵn](/vi/vertex/docs/pretrained-apis) | Việc phổ biến, không cần tuỳ biến |
+
+Bộ lab dùng Gemini vì chỉ có 12 phiếu và không cần tạo processor trước.
+
+## Các bước
+
+**1. Tải đáp án lên bucket.** Tải `labs/data/truth/receipt_truth.csv` vào thư mục `truth` của bucket, như Lab 4 bước 1.
+
+**2. Mở vài ảnh trong thư mục `receipts` của bucket.** Ảnh đã được tải lên ở Lab 1. Nếu chưa có, kéo thư mục `labs/data/receipts` vào bucket, như Lab 1 bước 2.
+
+**3. Tải notebook lên BigQuery Studio**, như Lab 1 bước 4. File là `labs/notebooks/05_read_receipts.ipynb`, region `us-central1`.
+
+**4. Chạy mục 0 tới mục 4.** Mục 4 in một dòng cho mỗi phiếu: mã phiếu, nhà cung cấp, số dòng hàng.
+
+**5. Chạy mục 5 tới mục 7.** Kết quả vào `shop_ai.goods_receipt_line`, đáp án vào `shop_ai.receipt_truth`.
+
+**6. Đối chiếu.** Mở `sql/05_receipts_check.sql` trong BigQuery Studio rồi bấm **Run**. File có ba câu, mỗi câu cho một bảng kết quả.
+
+**7. Xoá runtime** như cuối Lab 1.
+
+## Tự kiểm tra
+
+- 12 ảnh, 0 ảnh lỗi, 42 dòng hàng.
+- Câu thứ nhất: tỷ lệ dòng hàng đọc đúng số lượng và giá vốn. Lần chạy thử được 100%.
+- Câu thứ hai trả về đúng một phiếu: PN007 in 31.060.000 đồng, trong khi tổng các dòng là 30.060.000 đồng.
+- Câu thứ ba tìm được giá vốn của P018 (297.000), P059 (154.000) và P094 (556.000).
+
+## Dễ sai
+
+- Model có thể tự sửa tổng tiền cho khớp. Khi đó phiếu sai lọt qua. Vì vậy prompt cấm tự tính, và phép cộng kiểm tra nằm ở SQL.
+- `18/09/2026` và `297.000` đọc theo kiểu Mỹ sẽ sai. Prompt phải nói rõ định dạng ngày và dấu ngăn hàng nghìn.
+- Bỏ cột `source_uri`. Thiếu nó thì không mở lại được ảnh gốc để kiểm tra một con số đáng ngờ.
+
+## Chi phí
+
+Trả theo token cho 12 ảnh. Runtime của notebook tính theo giờ, xoá khi xong.
+
+## Nguồn
+
+- [Gemini đọc ảnh](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/image-understanding)
+- [Schema đầu ra cho Gemini](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/control-generated-output)
+- [Document AI](https://docs.cloud.google.com/document-ai/docs/overview)
+- [Giá model](https://cloud.google.com/vertex-ai/generative-ai/pricing)

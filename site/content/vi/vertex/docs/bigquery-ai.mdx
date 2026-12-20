@@ -1,0 +1,32 @@
+---
+title: "BigQuery AI functions"
+description: "Gọi model trên nền tảng ngay trong SQL. Là dịch vụ của BigQuery, không thuộc Vertex."
+section: vertex-docs
+order: 4
+---
+
+## Là gì
+
+BigQuery gọi model trên Agent Platform bằng SQL qua **remote model**: `AI.GENERATE_TEXT` để sinh văn bản, `AI.GENERATE_EMBEDDING` để tạo embedding. Hàm `ML.*` cũ vẫn chạy. Hỗ trợ Gemini, Claude, Llama, Mistral và các model mở.
+
+Đây là dịch vụ của Data Platform: DE viết SQL như mọi bước transform khác, chỉ có phần gọi model là chạy ở Vertex.
+
+## Input → Output
+
+- **Input**: bảng BigQuery (mô tả sản phẩm, review…), prompt.
+- **Output**: cột mới trong bảng: thuộc tính trích ra, nhãn phân loại, embedding.
+
+## Nối với Vertex
+
+- **L1**: SQL → MaaS → kết quả về bảng. Vai **AI processor**.
+
+## Cần biết
+
+- Remote model và bảng input phải cùng region.
+- Remote model không đăng ký được vào Model Registry.
+
+## Nguồn
+
+- [AI.GENERATE_TEXT](https://docs.cloud.google.com/bigquery/docs/generate-text)
+- [AI.GENERATE_EMBEDDING](https://docs.cloud.google.com/bigquery/docs/generate-text-embedding)
+- [Manage BQML models in Agent Platform](https://docs.cloud.google.com/bigquery/docs/managing-models-vertex)

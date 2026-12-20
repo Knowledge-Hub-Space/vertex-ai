@@ -1,0 +1,25 @@
+---
+title: "ADK · Agent Development Kit"
+description: "Framework mã nguồn mở để viết agent bằng code. Không thuộc Vertex, nhưng deploy lên Agent Runtime."
+section: vertex-docs
+order: 11
+---
+
+## Là gì
+
+ADK là framework chính để viết agent: chọn model, khai báo tool, viết luồng. Nó là thư viện mã nguồn mở, chạy ở đâu cũng được; khi lên production thì deploy lên Agent Runtime.
+
+## Nối với Data Platform
+
+- **L9 · BigQueryToolset**: agent gọi `execute_sql`, `forecast`, `detect_anomalies`, `ask_data_insights`… trên BigQuery. Chặn được thao tác ghi (write mode blocked). Vai **AI consumer** hoặc **operator**.
+- **L10 · BigQuery Agent Analytics**: plugin ghi sự kiện của agent vào BigQuery để phân tích.
+
+## Cần biết
+
+- Từ 18/06/2026, OpenTelemetry tracing được bật mặc định cho agent ADK mới deploy.
+
+## Nguồn
+
+- [ADK BigQuery tool](https://google.github.io/adk-docs/integrations/bigquery/)
+- [Agent Analytics plugin](https://google.github.io/adk-docs/integrations/bigquery-agent-analytics/)
+- [Agent Builder overview](https://cloud.google.com/vertex-ai/generative-ai/docs/agent-builder/overview)

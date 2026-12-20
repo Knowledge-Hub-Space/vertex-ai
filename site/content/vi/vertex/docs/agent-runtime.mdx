@@ -1,0 +1,30 @@
+---
+title: "Agent Runtime"
+description: "Chạy agent ở production: runtime được quản lý, có Sessions và Memory Bank. Tên cũ là Agent Engine."
+section: vertex-docs
+order: 12
+---
+
+## Là gì
+
+Agent Runtime là nơi agent chạy thật. Google vận hành hạ tầng; agent có **Sessions** (nhớ hội thoại) và **Memory Bank** (nhớ dài hạn). Agent chạy liên tục được tới 7 ngày.
+
+## Input → Output
+
+- **Input**: agent viết bằng ADK, yêu cầu từ người dùng hoặc ứng dụng.
+- **Output**: câu trả lời, hành động, trace.
+
+## Nối với Data Platform
+
+- Đọc dữ liệu qua tool của agent (L9), ghi log về BigQuery (L10).
+- Agent chạy ở đây đăng ký được vào ứng dụng Gemini Enterprise cho nhân viên dùng (GA ngày 20/04/2026).
+
+## Cần biết
+
+- Từ 28/01/2026, Sessions, Memory Bank, Code Execution bắt đầu tính phí.
+
+## Nguồn
+
+- [Platform overview](https://docs.cloud.google.com/gemini-enterprise-agent-platform/overview)
+- [Release notes](https://docs.cloud.google.com/vertex-ai/docs/release-notes)
+- [The new Gemini Enterprise](https://cloud.google.com/blog/products/ai-machine-learning/the-new-gemini-enterprise-one-platform-for-agent-development)

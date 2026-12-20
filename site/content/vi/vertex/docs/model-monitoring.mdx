@@ -1,0 +1,29 @@
+---
+title: "Model Monitoring"
+description: "Phát hiện drift của feature input và output của model dạng bảng."
+section: vertex-docs
+order: 14
+---
+
+## Là gì
+
+Model Monitoring v2 so dữ liệu model nhận và trả ra với một baseline, để phát hiện drift.
+
+## Input → Output
+
+- **Input**: model trong Model Registry, baseline ở BigQuery hoặc Cloud Storage.
+- **Output**: chỉ số drift, cảnh báo.
+
+## Nối với Data Platform
+
+- **L11**: baseline lấy từ BigQuery hoặc Cloud Storage. Vai **AI operator**.
+
+## Cần biết
+
+- Chỉ dành cho **model dạng bảng (tabular)**. LLM và agent đo bằng Evals và Observability.
+- Model phải có trong Model Registry; model ngoài nền tảng đăng ký dạng reference model.
+
+## Nguồn
+
+- [Model Monitoring overview](https://docs.cloud.google.com/vertex-ai/docs/model-monitoring/overview)
+- [Set up monitoring](https://docs.cloud.google.com/vertex-ai/docs/model-monitoring/set-up-model-monitoring)

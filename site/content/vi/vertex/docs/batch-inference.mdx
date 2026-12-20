@@ -1,0 +1,29 @@
+---
+title: "Batch Inference"
+description: "Chạy model hàng loạt trên cả bảng hoặc thư mục file, ghi kết quả về Data Platform."
+section: vertex-docs
+order: 10
+---
+
+## Là gì
+
+Batch Inference chạy model trên một lượng lớn input cùng lúc, không cần Endpoint chạy thường trực. Hợp với việc chạy ban đêm trên cả bảng.
+
+## Input → Output
+
+- **Input**: bảng BigQuery hoặc file ở Cloud Storage.
+- **Output**: bảng BigQuery hoặc file JSONL ở Cloud Storage.
+
+## Nối với Data Platform
+
+- **L2**: hai chiều, đọc từ storage và ghi kết quả về. Vai **AI processor** hoặc **AI consumer**.
+
+## Cần biết
+
+- Với Gemini, dataset BigQuery output phải cùng region với job.
+- Với model custom: input BigQuery thì output cũng phải là BigQuery, và không dùng được CMEK.
+
+## Nguồn
+
+- [Batch inference cho Gemini](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/model-reference/batch-prediction-api)
+- [Batch inference cho model custom](https://docs.cloud.google.com/vertex-ai/docs/predictions/get-batch-predictions)

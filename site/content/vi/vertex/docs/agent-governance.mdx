@@ -1,0 +1,32 @@
+---
+title: "Agent Registry · Identity · Gateway"
+description: "Quản trị agent: biết có những agent nào, mỗi agent là ai, và agent được gọi tới đâu."
+section: vertex-docs
+order: 25
+---
+
+## Là gì
+
+Ba phần đi cùng nhau:
+
+- **Agent Registry**: danh mục trung tâm của agent, tool và MCP server (của mình, của Google, của bên thứ ba). Agent deploy lên nền tảng được đăng ký tự động.
+- **Agent Identity**: mỗi agent có danh tính mã hoá riêng theo chuẩn SPIFFE, không dùng chung service account, không tạo được key dài hạn. Chứng chỉ X.509 hiệu lực 24 giờ, Google tự làm mới.
+- **Agent Gateway**: điểm chặn khi agent gọi tool hay agent khác, để áp chính sách truy cập và cho Model Armor kiểm tra lời gọi và câu trả lời.
+
+Cùng nhóm còn có **Agent Observability** (trace, dashboard) để theo dõi agent đang chạy.
+
+## Nối với Data Platform
+
+Khi agent truy vấn BigQuery (L9), Identity cho biết *agent nào* đang đọc, Gateway quyết định nó *được* gọi tool nào.
+
+## Cần biết
+
+- Với ứng dụng Gemini Enterprise, Agent Gateway chỉ hỗ trợ chiều ra (egress), chưa hỗ trợ chiều vào.
+- Một số phần (như cross-cloud) còn ở bản preview.
+
+## Nguồn
+
+- [Govern your agents](https://docs.cloud.google.com/gemini-enterprise-agent-platform/govern)
+- [Agent Identity overview](https://docs.cloud.google.com/gemini-enterprise-agent-platform/govern/agent-identity-overview)
+- [Agent Gateway cho Gemini Enterprise](https://docs.cloud.google.com/gemini-enterprise-agent-platform/govern/gateways/agent-gateway-ge-deploy)
+- [Platform overview](https://docs.cloud.google.com/gemini-enterprise-agent-platform/overview)

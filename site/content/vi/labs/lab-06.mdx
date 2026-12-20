@@ -1,0 +1,162 @@
+---
+title: "[Serving] Lab 6 · Đưa văn bản sản phẩm từ warehouse vào vector database"
+description: "Warehouse giữ văn bản sản phẩm, đồng bộ sang Agent Retrieval. Agent Retrieval tự tạo vector để agent tìm theo nghĩa."
+section: labs
+order: 10
+---
+
+## Mục đích
+
+Từ Lab 1 tới Lab 5, dữ liệu luôn ở dạng **bảng**. AI đọc văn bản và hình ảnh rồi ghi kết quả thành cột. Lab này giới thiệu một dạng dữ liệu mới: **vector**.
+
+Mục đích là đưa thông tin sản phẩm từ bảng trong warehouse sang một **vector database**, nơi mỗi sản phẩm được đổi thành vector để tìm theo nghĩa. Ở các lab sau, agent sẽ tìm sản phẩm trên vector database này.
+
+## Vì sao cần
+
+Ô tìm kiếm hiện tại chỉ khớp chữ. 214 trên 496 lượt tìm không ra sản phẩm nào, dù cửa hàng có hàng phù hợp. Ví dụ "áo ấm đi Đà Lạt" không khớp chữ nào với "Áo phao basic trắng".
+
+Vector giải quyết chuyện này. Một model embedding đổi mỗi đoạn văn thành một dãy số, và hai câu gần nghĩa sẽ có dãy số gần nhau. Tìm theo nghĩa là tìm vector gần nhất với vector của câu hỏi.
+
+## Luồng dữ liệu
+
+Bài gồm hai phần. Phần 1 dựng vector database từ bảng BigQuery. Phần 2 dùng vector database để tìm, rồi chấm kết quả.
+
+### Phần 1 · Từ bảng BigQuery vào vector database
+
+| Bước | Đầu vào | Làm gì | Đầu ra | Ở đâu, làm bằng |
+|---|---|---|---|---|
+| 1 | `shop_stg.stg_products` (Lab 2), `shop_ai.product_attribute` (Lab 4) | Ghép tên, danh mục, mô tả và hoàn cảnh mặc của từng sản phẩm | Bảng `shop_ai.product_search_doc`: 120 dòng, có `processing_time`, **không có vector** | BigQuery, `06a_search_doc.sql` |
+| 2 | `product_search_doc` | Mỗi sản phẩm thành một dòng JSON gồm `id` và `data` | File JSONL trong `search_docs/products/` | Cloud Storage, `06b_export_docs.sql` |
+| 3 | Không có | Khai báo collection: các trường của `data`, và trường vector `embedding` gồm model và mẫu ghép văn bản | Collection `products`, chưa có object nào | Agent Retrieval, notebook mục 4 |
+| 4 | File JSONL | Với mỗi dòng: ghép văn bản theo mẫu, gọi `gemini-embedding-001` tạo vector 3072 chiều, lưu cùng `data` | 120 data object, mỗi object gồm `id`, `data` và vector | Agent Retrieval, notebook mục 5 |
+
+Ví dụ với P001, bước 4 ghép văn bản `Áo phao basic trắng. <mô tả> Hoàn cảnh mặc: giữ ấm, trời lạnh`, rồi đổi đoạn văn này thành một vector 3072 số.
+
+**Warehouse chỉ giữ văn bản, không giữ vector.** Vector chỉ nằm trong vector database. Bước 2 tới bước 4 là **luồng đồng bộ**: lấy dữ liệu từ warehouse và ghi sang vector database.
+
+### Phần 2 · Từ câu hỏi tới kết quả, rồi chấm
+
+Lấy câu "váy dự tiệc cưới" làm ví dụ.
+
+| Bước | Đầu vào | Làm gì | Đầu ra | Ở đâu |
+|---|---|---|---|---|
+| 1 | Bảng `shop_ai.search_truth` | Lấy câu hỏi và hoàn cảnh mặc mà câu hỏi cần | Câu "váy dự tiệc cưới", cần `tiec` | BigQuery |
+| 2 | Câu hỏi dạng chữ | Tạo vector cho câu hỏi bằng cùng model, tìm 5 object có vector gần nhất | 5 sản phẩm, gần nghĩa nhất đứng đầu. Kết quả thứ 4 là P105 "Váy maxi in hoạ tiết trắng" | Agent Retrieval |
+| 3 | 5 mã sản phẩm của bước 2 | Tra bảng `shop_ai.product_truth` | Hoàn cảnh mặc đúng của từng sản phẩm. P105 là `di_bien` | BigQuery |
+| 4 | Nhãn của bước 3, và `tiec` của bước 1 | So từng sản phẩm, đếm số sản phẩm khớp | `dung=4/5` | Notebook |
+
+Bước 2 là việc của vector: tìm theo nghĩa. Bước 1, 3 và 4 là việc của bảng: cho câu hỏi và cho đáp án để chấm. Vector luôn trả về thứ gần nhất và không tự biết mình đúng hay sai. Bảng đáp án biến "trông có vẻ đúng" thành con số.
+
+Hai bảng `search_truth` và `product_truth` là đáp án do người gán, chỉ có trong lab. Không lấy trường `dip_dung` trong collection để chấm, vì trường đó do AI đọc ở Lab 4: AI không nên tự chấm AI. Trong production không có đáp án gán sẵn. Người ta đo bằng hành vi thật: khách có bấm vào, thêm vào giỏ hay mua sản phẩm được tìm ra không.
+
+Lab 10 dùng lại bước 2. Ở đó bước 3 không tra đáp án mà tra giá và tồn kho ở BigQuery, để trả lời khách.
+
+## Vì sao chọn cách này
+
+Có ba nơi có thể tạo và giữ vector:
+
+| Cách | Vector nằm ở đâu | Đổi lại |
+|---|---|---|
+| Tạo vector trong warehouse rồi chép sang vector database | Cả hai nơi | Trùng dữ liệu, bảng nghiệp vụ lẫn cột vector. Hợp với BigQuery nhưng không hợp với mọi warehouse |
+| Job riêng tạo vector, ghi ra file, rồi nạp vào vector database | File và vector database | Thêm một bản lưu khó kiểm tra |
+| **Warehouse giữ văn bản, vector database tự tạo vector** | Chỉ vector database | Nạp lại từ đầu thì phải tạo lại toàn bộ vector |
+
+Bài chọn cách cuối, giống cách các nền tảng dữ liệu lớn đang làm. Snowflake Cortex Search tự tạo vector từ câu truy vấn trên bảng nguồn. Databricks Vector Search có chế độ tự tạo vector và đồng bộ từ bảng Delta.
+
+**Agent Retrieval** (tên mới của Vector Search 2.0) là vector database của Google Cloud. Mỗi sản phẩm là một data object gồm `id`, các trường văn bản và vector. Khi khai báo `vertex_embedding_config` cho trường vector, data object nhập vào không kèm vector sẽ được tự tạo vector bằng model embedding. Câu hỏi gửi lên dạng chữ cũng được tạo vector bằng cùng model.
+
+Agent Retrieval chỉ nhập dữ liệu từ Cloud Storage, không đọc thẳng từ BigQuery. Vì vậy luồng đồng bộ phải đi qua một file trung gian.
+
+## Các bước
+
+### Phần 1 · Dựng vector database
+
+**1. Tạo bảng văn bản trong warehouse.** Cần `product_attribute` từ Lab 4, nếu thiếu thì mọi sản phẩm bị ghi là "mặc hằng ngày". Mở `sql/06a_search_doc.sql` trong BigQuery Studio rồi bấm **Run**.
+
+Kết quả là bảng `shop_ai.product_search_doc`, gồm tên, mô tả, hoàn cảnh mặc và cột `processing_time`. Bảng không có cột vector.
+
+**2. Xuất văn bản ra Cloud Storage.** Mở `sql/06b_export_docs.sql`, thay `__BUCKET__` bằng tên bucket, rồi bấm **Run**. Mỗi dòng của file có dạng:
+
+```json
+{"id": "P001", "data": {"product_id": "P001", "product_name": "Áo phao basic trắng", "category": "Áo khoác", "description": "...", "dip_dung": "giu_am", "hoan_canh_mac": "giữ ấm, trời lạnh"}}
+```
+
+Dòng không có phần `vectors`. Giá và tồn kho thay đổi thường xuyên nên không đưa vào, agent sẽ tra hai thông tin này ở BigQuery.
+
+Cuối file có một dòng `WHERE` đang để dạng chú thích. Dòng này lọc theo `processing_time` của ngày T-1, là chỗ job hằng ngày dùng để chỉ lấy phần thay đổi.
+
+**3. Kiểm tra quyền của Agent Retrieval trên bucket.** Lệnh import không chạy bằng quyền của người gửi lệnh. Nó chạy bằng **service agent** của Agent Retrieval, một tài khoản Google tạo sẵn trong project, có dạng `service-<số project>@gcp-sa-vectorsearch.iam.gserviceaccount.com`. Tài khoản này cần đọc file trong `search_docs/products/` và ghi lỗi vào `search_docs/import-errors/`.
+
+Role **Vector Search Service Agent** (`roles/vectorsearch.serviceAgent`) có sẵn các quyền `storage.objects.get`, `storage.objects.list` và `storage.objects.create`. Google thường tự cấp role này khi service agent được tạo.
+
+1. Mở **IAM & Admin → IAM**, tích ô **Include Google-provided role grants**.
+2. Tìm `gcp-sa-vectorsearch`. Phải thấy role **Vector Search Service Agent**.
+3. Không thấy thì bấm **Grant access**, nhập địa chỉ service agent, chọn role đó rồi bấm **Save**.
+
+Quyền vừa cấp có thể mất vài phút mới có hiệu lực.
+
+**4. Tải notebook lên GCP và chạy tới mục 6.** Tải `labs/notebooks/06_sync_vectors.ipynb` lên BigQuery Studio như Lab 1, region `us-central1`. Notebook làm ba việc:
+- Cài thư viện `google-cloud-vectorsearch`.
+- Tạo collection `products`. Trường vector khai báo model `gemini-embedding-001` và mẫu ghép văn bản `{product_name}. {description} Hoàn cảnh mặc: {hoan_canh_mac}`.
+- Gửi lệnh import thư mục `search_docs/products/`, rồi đếm số object trong collection.
+
+### Phần 2 · Tìm và chấm kết quả
+
+**5. Nạp câu hỏi thử.** Tải `labs/data/truth/search_truth.csv` vào thư mục `truth` của bucket, rồi chạy mục 6b của notebook. `product_truth` đã có từ Lab 4.
+
+**6. Tìm và chấm bảy câu.** Chạy mục 7 của notebook. Ô này đi đúng bốn bước của Phần 2 cho từng câu trong `search_truth`. Mỗi dòng kết quả là một câu hỏi, `dung=k/5` và 5 tên sản phẩm. Sản phẩm không khớp được in kèm nhãn đáp án trong ngoặc vuông, ví dụ `Váy maxi in hoạ tiết trắng [di_bien]`.
+
+**7. Tìm kèm bộ lọc.** Chạy mục 8. Ô này tìm lại "áo ấm đi Đà Lạt" và chỉ lấy danh mục Áo khoác. Trường `category` là cột của bảng warehouse, đi theo mỗi object lúc import. Tìm theo nghĩa và lọc theo cột diễn ra trong cùng một lần gọi.
+
+**8. Xoá runtime** như Lab 1. Collection giữ lại cho các lab sau, xoá ở Lab 12.
+
+## Tự kiểm tra
+
+- `product_search_doc` có 120 dòng, 0 dòng thiếu mô tả.
+- Thư mục `search_docs/import-errors/` trong bucket không có lỗi nào.
+- Mục 6 của notebook đếm được 120 object.
+- Chạy lại mục 5 rồi mục 6: vẫn 120 object, vì cùng `id` thì bản mới thay bản cũ.
+- Mục 7: lần chạy thử đạt 34 trên 35. Câu "váy dự tiệc cưới" có "Váy maxi in hoạ tiết trắng" ở vị trí thứ 4, dù đáp án gán món này là đi biển. Mô tả "tà bay, lên hình đẹp, màu trắng" gần nghĩa với tiệc cưới. Đây là cách vector sai: không phải không tìm ra, mà tìm ra thứ gần nghĩa nhưng không đúng ý.
+- "áo ấm đi Đà Lạt" ở mục 7 trả về áo hoodie hoặc áo len. Ở mục 8, mọi kết quả đều thuộc danh mục Áo khoác.
+
+## Vận hành trong production
+
+Lab chỉ chạy luồng đồng bộ một lần cho toàn bộ 120 sản phẩm. Khi chạy hằng ngày, job cần thêm các điểm sau.
+
+**Chỉ đồng bộ phần thay đổi.** Mỗi khi một dòng trong bảng nguồn được thêm hoặc sửa, cột `processing_time` được cập nhật. Job hằng ngày chỉ xuất các dòng có `processing_time` thuộc ngày T-1.
+
+**Ghi đè theo `id`.** Dòng mới và dòng đã sửa đi chung một lần import. Agent Retrieval dựa vào `id`: chưa có thì thêm, đã có thì thay bản cũ. Job không cần tách thêm và sửa.
+
+**Xoá riêng.** Import không xoá những `id` không có trong file. Sản phẩm ngừng bán phải được gọi lệnh xoá theo `id`.
+
+**Vector tự cập nhật theo văn bản.** Dòng sửa mô tả được nhập lại, và Agent Retrieval tạo vector mới từ văn bản mới. Đổi model embedding hoặc mẫu ghép văn bản thì phải tạo collection mới và nạp lại toàn bộ.
+
+**Quota của model embedding.** Việc tự tạo vector dùng quota của model embedding trong project. Nạp nhiều dòng cùng lúc thì kiểm tra quota trước.
+
+**Hẹn lịch.** Notebook trong BigQuery Studio hẹn lịch chạy được. Mỗi lần chạy, runtime tính tiền theo giờ.
+
+**Giới hạn tìm không cần index.** Tìm chính xác (KNN) trên collection chỉ áp dụng khi collection có tối đa 100.000 data object. Danh mục lớn hơn thì phải tạo index.
+
+## Dễ sai
+
+- Import báo `403 Permission "gcs_import.error_uri" denied`: service agent của Agent Retrieval chưa có quyền, hoặc quyền vừa cấp chưa có hiệu lực. Làm bước 3, chờ vài phút rồi chạy lại mục 5. Collection đã tạo vẫn dùng tiếp, mục 4 sẽ bỏ qua bước tạo.
+- Schema của collection phải khai báo mọi trường. Trường lạ trong file JSONL làm dòng đó lỗi và bị bỏ qua, nên luôn xem thư mục lỗi.
+- `dimensions` của trường vector phải hợp với model. `gemini-embedding-001` trả về tối đa 3072 chiều.
+- Chỉ trường vector có `vertex_embedding_config` mới tìm bằng câu hỏi dạng chữ được.
+- Tìm vector luôn trả về thứ gần nhất, kể cả khi không có gì hợp.
+
+## Chi phí
+
+- Tạo vector: Agent Retrieval gọi model embedding cho 120 sản phẩm và cho mỗi câu hỏi, tính tiền theo lượt gọi model.
+- Runtime của notebook: tính theo giờ khi đang chạy.
+- Agent Retrieval: chưa có số liệu giá trong bài. Tài liệu Google chỉ nói có hai cách tính, theo lượng dùng và theo tài nguyên. Xem trang giá trước khi để collection chạy lâu.
+
+## Nguồn
+
+- [Agent Retrieval (Vector Search 2.0)](https://docs.cloud.google.com/vertex-ai/docs/vector-search-2/overview)
+- [Tự tạo embedding trong Agent Retrieval](https://docs.cloud.google.com/vertex-ai/docs/vector-search-2/embeddings/autogenerating-embeddings)
+- [Collections](https://docs.cloud.google.com/gemini-enterprise-agent-platform/build/vector-search-2/collections/collections)
+- [Data objects và import](https://docs.cloud.google.com/gemini-enterprise-agent-platform/build/vector-search-2/data-objects/data-objects)
+- [Tìm kiếm](https://docs.cloud.google.com/gemini-enterprise-agent-platform/build/vector-search-2/query-search/search)
+- [Snowflake Cortex Search](https://docs.snowflake.com/en/sql-reference/sql/create-cortex-search)
+- [Databricks Vector Search](https://docs.databricks.com/aws/en/generative-ai/vector-search)

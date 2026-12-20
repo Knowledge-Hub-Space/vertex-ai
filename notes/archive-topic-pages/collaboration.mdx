@@ -1,0 +1,95 @@
+---
+title: "Phối hợp DE × AI engineer"
+description: "Ở từng thành phần: ai làm chính, ai góp ý, và thứ gì được bàn giao giữa hai bên."
+section: dp-for-ai
+order: 7
+prerequisites: [dp-for-ai/system-flow]
+related: [dp-for-ai/data-flow]
+---
+
+Đây là trang chính của khoá học. Mỗi thành phần có người làm chính, người góp ý, và **một thứ được bàn giao**: viết ra, có version, hai bên cùng đồng ý.
+
+## Ai làm gì ở từng thành phần
+
+| Thành phần | DE làm | AI engineer làm | Thứ bàn giao |
+|---|---|---|---|
+| **Nguồn** | Đánh giá nguồn, xác định owner, xin quyền | Nêu cần dữ liệu gì, để làm gì. Không tự kết nối production | Data request |
+| **Ingest** | Pipeline, raw zone, thời gian lưu giữ | Nói độ tươi cần; với phi cấu trúc: định dạng, dung lượng | SLA độ tươi |
+| **Transform có cấu trúc** | Làm chính: làm sạch, dedup, master ID, che PII | Góp ý grain, logic feature, point-in-time | Model spec |
+| **Transform phi cấu trúc** | Pipeline: orchestration, retry, chi phí, backfill, AI lineage | Chọn model và prompt, xây eval set, đặt ngưỡng confidence | Extraction contract |
+| **Metadata, lineage** | Thu thập tự động, vận hành catalog | Mô tả trường do AI sinh, đánh dấu cột do model tạo | Mô tả, tag trong catalog |
+| **Ngữ nghĩa** | Cùng chủ nghiệp vụ định nghĩa metric | Dùng metric có sẵn, không định nghĩa lại | Định nghĩa metric |
+| **Vector** | Vận hành index, refresh theo lineage, ACL và PII | Chọn embedding model, cách chunk, đo chất lượng tìm kiếm | Index spec |
+| **Đồ thị** | Xây và vận hành | Cùng DS định nghĩa ontology | Ontology |
+| **Contract ML** | Feature pipeline, dataset snapshot | Làm chính: train, đánh giá, deploy | Dataset version, danh sách feature |
+| **Contract agent** | Mở interfaces cho agent, đảm bảo phân quyền | Làm chính: agent, prompt, tool, đánh giá | Danh sách interface và quyền |
+| **AI for DP** | Làm chính, duyệt mọi đề xuất | Hỗ trợ chọn model, prompt | – |
+| **Feedback** | Ingest log như nguồn mới | Định nghĩa schema log và trace từ đầu | Schema log |
+
+Chỗ hai bên làm chung nhiều nhất là **transform phi cấu trúc**: AI engineer giỏi chọn model và đo chất lượng, DE giỏi làm cho nó chạy ổn định, có lineage, chạy lại được.
+
+## Extraction contract
+
+Ví dụ cho bước AI trích lý do đổi trả ở [trang data flow](/vi/dp-for-ai/data-flow):
+
+```yaml
+extraction: return_reason
+input: [raw/returns/*.jpg, raw/returns/*.wav, raw/returns/*.eml]
+output:
+  table: fact_return
+  fields:
+    reason_group: { type: enum, values: [physical_damage, defect, wrong_item, change_of_mind] }
+    confidence: { type: float, range: [0, 1] }
+extractor:
+  models: [vision-v2, stt-v1, llm-v3]
+  prompt: return-reason v3
+quality:
+  eval_set: eval/return_reason_v1
+  min_confidence_for_automation: 0.7
+on_version_change: backfill toàn bộ, ghi lại lineage
+owner:
+  model_and_prompt: AI engineer
+  pipeline_and_lineage: DE
+```
+
+## Năm câu nên hỏi trước khi dùng một bảng
+
+1. **Grain là gì?** Mỗi dòng là một yêu cầu, một khách, hay một ngày?
+2. **Tươi tới đâu?** Cập nhật lúc nào, trễ bao lâu so với nguồn?
+3. **Cột nào do model sinh, độ tin cậy bao nhiêu?** Có được dùng làm feature hay để tự động quyết định không?
+4. **Có PII không, ai được xem?** Đưa vào embedding hay prompt có làm lộ không?
+5. **Version, snapshot nào?** Nếu bảng đổi, ai bị ảnh hưởng?
+
+Nếu catalog trả lời được cả năm câu mà không cần hỏi người, metadata interfaces đã đủ tốt.
+
+## Những việc AI engineer không nên tự làm
+
+<Compare
+  columns={["Vì sao không", "Lỗi ở trang vì sao"]}
+  rows={[
+    { label: "Đọc thẳng database production", values: ["Không master ID, không dedup, gây tải lên nghiệp vụ", "1, 2"] },
+    { label: "Tự viết công thức metric", values: ["Lệch với BI và agent khác", "3"] },
+    { label: "Embed một lần rồi để đó", values: ["Tài liệu đổi mà index không đổi", "4"] },
+    { label: "Embed khi chưa che PII, chưa gắn ACL", values: ["Agent thành cửa sau đọc dữ liệu hạn chế", "5"] },
+    { label: "Coi trường AI trích là sự thật", values: ["Bỏ qua độ tin cậy", "6"] },
+    { label: "Train trên bảng không version", values: ["Không tái lập được, dễ leakage", "7"] },
+  ]}
+/>
+
+## Kiểm tra nhanh
+
+<Quiz
+  question="Team AI muốn đổi llm-v3 sang llm-v4 cho bước trích lý do đổi trả. Việc nào phải làm trước khi chạy cho toàn bộ dữ liệu?"
+  options={[
+    "Đổi prompt rồi chạy luôn, metadata tự cập nhật",
+    "Chạy eval set, cập nhật extraction contract, rồi DE backfill và ghi lineage theo version mới",
+    "Chỉ áp dụng cho dữ liệu mới, dữ liệu cũ giữ nguyên không cần ghi gì",
+  ]}
+  answer={1}
+  explanation="Đổi version model là một schema change: phải đo chất lượng trên eval set, cập nhật contract, backfill để dữ liệu nhất quán, và ghi AI lineage để biết dòng nào do version nào sinh ra."
+/>
+
+## Bài tập
+
+1. Thêm kênh **chat trên Zalo**, khách nhận diện bằng `zalo_id`. Thành phần nào phải đổi, ai làm, thứ bàn giao nào phải cập nhật?
+2. Agent CSKH cần trả lời thêm "khách này có đang khiếu nại ở kênh khác không?". Contract của agent cần thêm hình dạng nào, metadata nào?

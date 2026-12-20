@@ -1,0 +1,30 @@
+[
+ {
+  "name": "review_id",
+  "type": "STRING"
+ },
+ {
+  "name": "product_id",
+  "type": "STRING"
+ },
+ {
+  "name": "order_id",
+  "type": "STRING"
+ },
+ {
+  "name": "customer_id",
+  "type": "STRING"
+ },
+ {
+  "name": "rating",
+  "type": "INT64"
+ },
+ {
+  "name": "review_text",
+  "type": "STRING"
+ },
+ {
+  "name": "created_at",
+  "type": "DATETIME"
+ }
+]

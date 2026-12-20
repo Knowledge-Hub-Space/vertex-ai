@@ -1,0 +1,111 @@
+# Lab 11: manifest của pipeline. Đây là metadata dạng khai báo: tầng nào, file nào, đọc gì, ghi gì.
+# Production thường có sẵn thứ tương tự: manifest.json của dbt, DAG của Airflow, workflow của Dataform.
+# Bộ lab chạy tay nên khai báo bằng file này. Agent shop_ops đọc nó qua tool read_pipeline.
+#
+# Mỗi bước gồm:
+#   lab:    bài tạo ra bước này
+#   tang:   raw, staging, mart, ai, search, graph
+#   file:   code chạy bước này, đọc được bằng read_sql_file nếu là file .sql
+#   chay:   chạy ở đâu. Bộ lab chưa có scheduler, mọi bước đều chạy tay.
+#   doc:    đầu vào
+#   ghi:    đầu ra
+
+pipeline:
+  - id: load_raw
+    lab: 1
+    tang: raw
+    file: notebooks/01_load_gcs_to_bq.ipynb
+    chay: Notebook trong BigQuery Studio, chạy tay
+    doc: [gs://BUCKET/raw/<bảng>/dt=<ngày>/]
+    ghi: [shop_raw.orders, shop_raw.order_items, shop_raw.customers, shop_raw.products,
+          shop_raw.returns, shop_raw.inventory, shop_raw.reviews, shop_raw.web_events]
+
+  - id: staging
+    lab: 2
+    tang: staging
+    file: 02a_staging.sql
+    chay: BigQuery Studio, chạy tay
+    doc: [shop_raw.orders, shop_raw.order_items, shop_raw.customers, shop_raw.products, shop_raw.web_events]
+    ghi: [shop_stg.stg_orders, shop_stg.stg_order_items, shop_stg.stg_customers, shop_stg.stg_products, shop_stg.stg_events]
+    ghi_chu: Các bảng staging là VIEW. Job đọc view được BigQuery ghi lại là đọc bảng raw bên dưới.
+
+  - id: marts
+    lab: 2
+    tang: mart
+    file: 02b_marts.sql
+    chay: BigQuery Studio, chạy tay
+    doc: [shop_stg.stg_orders, shop_stg.stg_order_items, shop_stg.stg_customers, shop_stg.stg_products, shop_raw.returns]
+    ghi: [shop_mart.dim_customer, shop_mart.dim_product, shop_mart.fct_order_item, shop_mart.mart_daily_sales]
+
+  - id: mart_descriptions
+    lab: 2
+    tang: mart
+    file: 02c_descriptions.sql
+    chay: BigQuery Studio, chạy tay sau marts
+    doc: []
+    ghi: [mô tả bảng và cột của shop_mart]
+
+  - id: review_insight
+    lab: 3
+    tang: ai
+    file: 03a_review_to_table.sql
+    chay: BigQuery Studio, chạy tay, gọi Gemini qua AI.GENERATE
+    doc: [shop_raw.reviews]
+    ghi: [shop_ai.review_todo, shop_ai.review_result, shop_ai.review_insight]
+
+  - id: load_truth
+    lab: 3
+    tang: ai
+    file: 03_load_truth.sql
+    chay: BigQuery Studio, chạy tay
+    doc: [gs://BUCKET/truth/review_truth.csv]
+    ghi: [shop_ai.review_truth]
+
+  - id: product_attribute
+    lab: 4
+    tang: ai
+    file: notebooks/04_product_attributes.ipynb, 04_attribute_check.sql
+    chay: Notebook trong BigQuery Studio, chạy tay, gọi Gemini cho từng sản phẩm
+    doc: [shop_stg.stg_products, gs://BUCKET/truth/product_truth.csv]
+    ghi: [gs://BUCKET/ai/product_attribute/, shop_ai.product_attribute, shop_ai.product_truth]
+
+  - id: goods_receipt
+    lab: 5
+    tang: ai
+    file: notebooks/05_read_receipts.ipynb, 05_receipts_check.sql
+    chay: Notebook trong BigQuery Studio, chạy tay, gọi Gemini cho từng ảnh
+    doc: [gs://BUCKET/receipts/, gs://BUCKET/truth/receipt_truth.csv]
+    ghi: [gs://BUCKET/ai/goods_receipt_line/, shop_ai.goods_receipt_line, shop_ai.receipt_truth]
+
+  - id: search_doc
+    lab: 6
+    tang: search
+    file: 06a_search_doc.sql, 06b_export_docs.sql
+    chay: BigQuery Studio, chạy tay
+    doc: [shop_stg.stg_products, shop_ai.product_attribute]
+    ghi: [shop_ai.product_search_doc, gs://BUCKET/search_docs/products/]
+
+  - id: vector_sync
+    lab: 6
+    tang: search
+    file: notebooks/06_sync_vectors.ipynb
+    chay: Notebook trong BigQuery Studio, chạy tay
+    doc: [gs://BUCKET/search_docs/products/, gs://BUCKET/truth/search_truth.csv, shop_ai.product_truth]
+    ghi: [collection products trên Agent Retrieval, shop_ai.search_truth]
+
+  - id: graph
+    lab: 7
+    tang: graph
+    file: 07a_graph.sql
+    chay: BigQuery Studio, chạy tay
+    doc: [shop_mart.dim_customer, shop_mart.dim_product, shop_mart.fct_order_item]
+    ghi: [shop_graph.customer, shop_graph.product, shop_graph.supplier, shop_graph.bought, shop_graph.supplies,
+          shop_graph.commerce]
+
+consumers:
+  - ten: data agent shop-analyst
+    lab: 8
+    doc: [shop_mart.fct_order_item, shop_mart.dim_product, shop_mart.mart_daily_sales, shop_ai.review_insight, shop_graph.commerce]
+  - ten: trợ lý mua sắm shop_assistant
+    lab: 10
+    doc: [collection products, shop_mart.dim_product, shop_raw.inventory, shop_graph.commerce]

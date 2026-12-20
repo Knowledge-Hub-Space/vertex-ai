@@ -1,0 +1,30 @@
+---
+title: "RAG Engine"
+description: "Đưa tài liệu của doanh nghiệp thành corpus để LLM trả lời dựa trên đó."
+section: vertex-docs
+order: 8
+---
+
+## Là gì
+
+RAG Engine import tài liệu, cắt nhỏ, tạo embedding và truy xuất đoạn liên quan để đưa vào prompt của LLM (grounding).
+
+## Input → Output
+
+- **Input**: file ở Cloud Storage (file lẻ hoặc cả thư mục), Google Drive, connector Slack, Jira, SharePoint.
+- **Output**: corpus truy xuất được; log kết quả import ghi ra Cloud Storage hoặc BigQuery.
+
+## Nối với Data Platform
+
+- **L7**: Cloud Storage, Drive → RAG Engine. Vai **AI consumer**.
+
+## Cần biết
+
+- File không đổi thì không bị index lại.
+- Vector DB mặc định là RagManagedDb; có thể chọn Vector Search hoặc Feature Store (BigQuery).
+
+## Nguồn
+
+- [RAG data ingestion](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/rag-engine/use-data-ingestion)
+- [Vector DB choices](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/rag-engine/vector-db-choices)
+- [RAG + Feature Store](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/rag-engine/use-feature-store-with-rag)

@@ -1,0 +1,32 @@
+---
+title: "Kể lại bằng chuyện đời thường"
+description: "Cùng hành trình, trong một nhà hàng. Rồi cùng các bước đó ở quy mô thật."
+section: dp-for-ai
+order: 5
+topic: dp-for-ai
+part: example
+prerequisites: [dp-for-ai/data-flow]
+---
+
+Cùng flow ở trang trước, nhưng mỗi thành phần là một người hoặc một chỗ trong nhà hàng. Chuyển qua lại giữa hai cách xem bằng nút Technical / Everyday.
+
+<StepPlayer id="dp-for-ai-flow" view="everyday" />
+
+Nhìn lại cả hành trình: **không đầu bếp nào tự ra chợ**. Mọi món nấu từ cùng một kho, cùng một bộ nhãn, nên hai món nói cùng một con số, và khi có sự cố thì truy được tới tận thùng hàng.
+
+## Ở quy mô thật
+
+Ví dụ có 10 dòng để theo dõi bằng mắt. Ở quy mô thật, các bước giữ nguyên, nhưng chỗ vướng thay đổi. Đây là chỗ vướng thường gặp, không phải số đo.
+
+| Bước | Điều gì thay đổi | Chỗ hay vướng |
+|---|---|---|
+| Ingest | Rất nhiều ảnh và giờ ghi âm mỗi tháng | Chi phí lưu trữ, giữ raw bao lâu, có consent không |
+| Transform có cấu trúc | Entity resolution trên rất nhiều khách | Ghép sai hai người thành một còn nguy hiểm hơn không ghép |
+| Transform phi cấu trúc | Gọi model trên từng file | Chi phí gọi model, retry, đổi version model phải backfill toàn bộ |
+| Metadata, lineage | Rất nhiều bảng, cột, chunk | Ghi tay thì sẽ thiếu, phải thu thập tự động |
+| Vector | Rất nhiều chunk | Refresh khi tài liệu đổi, giữ ACL đúng cho từng chunk |
+| Đồ thị | Rất nhiều cạnh | Ontology đổi theo nghiệp vụ, entity resolution sai làm đồ thị sai |
+| Contract agent | Nhiều câu hỏi mỗi ngày | Độ trễ khi ghép bốn hình dạng, giải thích được câu trả lời |
+| Feedback | Log của mọi lượt agent | Schema log phải thống nhất từ đầu, nếu không không ingest lại được |
+
+Bước tốn kém và dễ vỡ nhất là **transform phi cấu trúc**. Đó cũng là chỗ AI engineer và DE phải làm chung nhiều nhất: xem [Phối hợp DE × AI engineer](/vi/dp-for-ai/collaboration).

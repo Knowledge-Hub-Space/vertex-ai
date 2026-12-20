@@ -1,0 +1,94 @@
+---
+title: "[Teardown] Lab 12 · Dọn dẹp và nhìn lại"
+description: "Xoá mọi tài nguyên của bộ lab, kiểm tra hoá đơn, nhìn lại bốn dạng dữ liệu và ba vai của AI."
+section: labs
+order: 16
+---
+
+## Mục đích
+
+Xoá mọi thứ bộ lab đã tạo trên Google Cloud để không phát sinh thêm chi phí, rồi nhìn lại bộ lab đã dựng được gì. Có hai cách dọn:
+
+| Cách | Gỡ được gì | Hợp khi |
+|---|---|---|
+| Xoá từng tài nguyên, giữ project | Mọi tài nguyên tạo ra trong bài. API đã bật, lịch sử job và nhật ký vẫn còn | Còn dùng project cho việc khác |
+| Tắt cả project | Mọi thứ trong project. Project bị xoá hẳn sau 30 ngày, trong thời gian đó còn khôi phục được | Không dùng project nữa |
+
+## Xoá từng tài nguyên
+
+Các bước xoá không hoàn tác được, nên chạy `lab_check` trước khi bắt đầu.
+
+**1. Xem còn gì.** Lệnh này chỉ liệt kê, không xoá.
+
+```bash
+lab_check && scripts/leftovers.sh
+```
+
+| Tài nguyên | Tạo ở | Tính tiền khi để yên |
+|---|---|---|
+| Runtime của notebook | Lab 1, 4, 5, 6 | Có, theo giờ |
+| Collection `products` trong Agent Retrieval | Lab 6 | Xem giá của Agent Retrieval |
+| Data agent `shop-analyst` | Lab 8 | Không |
+| Notebook đã tải lên BigQuery Studio | Lab 1, 4, 5, 6 | Không |
+| Năm dataset `shop_raw`, `shop_stg`, `shop_mart`, `shop_ai`, `shop_graph` | Lab 1 tới 7 | Có, theo dung lượng lưu trữ |
+| Bucket `<project ID>-shop` | Lab 1 | Có, theo dung lượng lưu trữ |
+
+**2. Xoá runtime notebook còn sót** trong Colab Enterprise, mục Runtimes, như cuối Lab 1.
+
+**3. Xoá collection `products` của Lab 6.** Mở notebook `06_sync_vectors`, chạy mục 2, rồi chạy dòng `delete_collection` ở mục 9.
+
+**4. Xoá data agent `shop-analyst` của Lab 8** ở trang Agents của BigQuery. Trước khi xoá, so lại `labs/semantic` với những gì đã sửa trên console, để bản trong git không thiếu thay đổi nào.
+
+**5. Xoá các notebook** trong BigQuery Studio. Ở Explorer, mở mục **Notebooks**, bấm menu cạnh từng notebook rồi chọn **Delete**. File gốc vẫn còn trong `labs/notebooks`.
+
+**6. Xoá dataset và bucket.** Dữ liệu gốc vẫn còn ở `labs/data`. Graph của Lab 7 nằm trong `shop_graph` nên bị xoá cùng dataset.
+
+```bash
+for d in shop_raw shop_stg shop_mart shop_ai shop_graph; do bq rm -r -f --dataset "$PROJECT_ID:$d"; done
+gcloud storage rm --recursive "gs://$BUCKET"
+```
+
+**7. Chạy lại bước 1.** Mọi mục phải trống.
+
+## Tắt cả project
+
+Vào **IAM & Admin → Settings**, bấm **Shut down**, nhập project ID để xác nhận. Project ngừng chạy ngay và ngừng tính tiền. Budget gắn với billing account, không nằm trong project, nên vẫn còn sau khi tắt project.
+
+## Xem hoá đơn
+
+Sau một, hai ngày, mở Billing, Reports, nhóm theo SKU. Dữ liệu chi phí lên chậm, nên số 0 ngay sau khi xoá chưa nói lên điều gì.
+
+## Nhìn lại
+
+### Bốn dạng dữ liệu
+
+| Dạng | Trả lời câu hỏi | Dựng ở | Nằm ở | Consumer |
+|---|---|---|---|---|
+| Bảng | Con số chính xác, giá, tồn kho | Lab 1 tới 5 | BigQuery | Lab 9, 10, 11 |
+| Vector | Gần nghĩa với điều khách tả | Lab 6 | Agent Retrieval, đồng bộ từ BigQuery | Lab 10 |
+| Graph | Liên quan với nhau qua quan hệ nào | Lab 7 | BigQuery, khai báo trên view | Lab 9, 10 |
+| Semantic layer | Con số nghĩa là gì, tính thế nào | Lab 8 | Data agent, bản gốc trong git | Lab 9 |
+
+Cả bốn dạng đều dựng từ cùng một warehouse. Đó là lý do Lab 2 đứng trước mọi bài AI: định nghĩa sai ở mart thì sai ở mọi dạng.
+
+### Ba vai của AI
+
+| Vai | Lab | AI làm gì | Ranh giới đặt ở đâu |
+|---|---|---|---|
+| Processor | 3, 4, 5 | Biến bình luận, mô tả, ảnh thành cột | Schema đầu ra cố định, đối chiếu với đáp án |
+| Consumer | 9, 10 | Trả lời người phân tích và khách | Chỉ thấy bảng được cấp, tham số hoá SQL |
+| Operator | 11 | Đọc metadata để kiểm kê, lần lineage, chẩn đoán job lỗi | Chỉ đọc, người duyệt rồi mới sửa |
+
+### Câu hỏi tự trả lời
+
+1. Với mỗi bài toán trong [Câu hỏi kinh doanh và thiết kế giải pháp](/vi/labs/bai-toan): câu trả lời là gì, và con số nào chứng minh?
+2. Nếu dữ liệu lớn gấp 1.000 lần thì đổi gì trước?
+
+| Nhu cầu | Bắt đầu với | Chuyển khi |
+|---|---|---|
+| Gán nhãn văn bản trong BigQuery | `AI.GENERATE` | Nền tảng không có hàm AI trong SQL: notebook hoặc job tự đi sáu bước như Lab 4 |
+| Làm giàu dữ liệu bằng code | Notebook gọi model | Hàng trăm nghìn bản ghi: bước gọi model đổi sang Batch Inference. Chạy hằng ngày: chuyển notebook thành job có lịch |
+| Tìm theo nghĩa | Vector database tự tạo vector, như Agent Retrieval ở Lab 6 | Quá 100.000 sản phẩm: tạo index cho collection |
+| Hỏi theo quan hệ | BigQuery Graph trên view | Câu GQL chậm: chuyển view cạnh thành bảng |
+| Một định nghĩa cho mọi người | Context của data agent, bản gốc trong git | Nhiều công cụ BI cùng dùng: semantic layer riêng như LookML |
+| Chạy agent | `adk web` trong Cloud Shell | Cần cho nhiều người dùng: deploy lên Agent Runtime |

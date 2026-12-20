@@ -1,0 +1,31 @@
+---
+title: "Model as a Service"
+description: "Gọi Gemini, Claude, Llama, DeepSeek… qua API mà không phải tự deploy hay vận hành model."
+section: vertex-docs
+order: 3
+---
+
+## Là gì
+
+Model as a Service (MaaS) cho gọi model qua API. Team không phải thuê GPU, cài model hay giữ Endpoint chạy: Google lo phần đó.
+
+## Input → Output
+
+- **Input**: prompt, dữ liệu (văn bản, ảnh…).
+- **Output**: câu trả lời, embedding.
+
+## Nối với Data Platform
+
+- **L1 · BigQuery gọi model bằng SQL**: tạo remote model, rồi dùng `AI.GENERATE_TEXT`, `AI.GENERATE_EMBEDDING`. Kết quả về thẳng bảng. Đây là vai **AI processor** trong khối transform.
+- Agent và RAG Engine cũng gọi LLM qua đây.
+
+## Cần biết
+
+- Model và bảng input phải cùng region.
+- Remote model của BigQuery không đăng ký được vào Model Registry.
+
+## Nguồn
+
+- [Bảng đổi tên](https://docs.cloud.google.com/gemini-enterprise-agent-platform/vertex-ai-name-changes)
+- [AI.GENERATE_TEXT](https://docs.cloud.google.com/bigquery/docs/generate-text)
+- [CREATE MODEL remote](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-create-remote-model)

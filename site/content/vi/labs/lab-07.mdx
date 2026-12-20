@@ -1,0 +1,95 @@
+---
+title: "[Serving] Lab 7 · Khai báo graph trên bảng warehouse"
+description: "Khai báo khách, sản phẩm và nhà cung cấp thành graph trên chính các bảng mart, rồi hỏi theo quan hệ bằng GQL."
+section: labs
+order: 11
+---
+
+## Mục đích
+
+Lab 6 đưa dữ liệu bảng sang dạng **vector** để tìm theo nghĩa. Lab này đưa dữ liệu bảng sang dạng thứ ba: **graph**, để hỏi theo quan hệ.
+
+Graph gồm **đỉnh** và **cạnh**. Ở đây đỉnh là khách, sản phẩm và nhà cung cấp. Cạnh là "khách mua sản phẩm" và "nhà cung cấp giao sản phẩm". Trợ lý ở Lab 10 dùng graph này để gợi ý mua kèm. Data agent ở Lab 8 và Lab 9 dùng nó cho câu hỏi về quan hệ.
+
+## Vì sao cần
+
+Có những câu hỏi đi theo chuỗi quan hệ:
+
+- Khách mua áo phao P097 còn mua gì? Phải đi từ sản phẩm sang khách, rồi từ khách sang sản phẩm khác.
+- Khách từng trả hàng của NCC04 đang mua của nhà cung cấp nào khác? Phải đi qua bốn cạnh: nhà cung cấp, sản phẩm, khách, sản phẩm, nhà cung cấp.
+
+SQL trả lời được, nhưng mỗi bước là một lần JOIN bảng với chính nó. Câu càng dài càng khó đọc và dễ sai. GQL viết thẳng hình dạng của chuỗi quan hệ: `(sản phẩm)<-[mua]-(khách)-[mua]->(sản phẩm khác)`.
+
+## Luồng dữ liệu
+
+| Bước | Dạng dữ liệu | Nằm ở đâu | Làm bằng |
+|---|---|---|---|
+| 1 | View chọn cột cho từng loại đỉnh và cạnh | BigQuery, dataset `shop_graph` | SQL, đọc từ `shop_mart` |
+| 2 | Property graph `shop_graph.commerce` | BigQuery | `CREATE PROPERTY GRAPH` |
+| 3 | Kết quả theo quan hệ | BigQuery Studio | GQL |
+
+## Vì sao chọn cách này
+
+**BigQuery Graph** cho phép khai báo graph trên bảng và view có sẵn. Graph không chép dữ liệu đi đâu cả, nó chỉ ghi lại đâu là đỉnh, đâu là cạnh. Tiền lưu trữ chỉ tính một lần cho các bảng bên dưới.
+
+Đây là cùng nguyên tắc với Lab 6: **warehouse giữ dữ liệu gốc**, các dạng dữ liệu khác được dựng từ đó. Khác ở chỗ vector cần một database riêng, còn graph chạy ngay trong BigQuery. Mart cập nhật thì graph thấy ngay, không cần job đồng bộ.
+
+Graph database riêng như Neo4j hay Spanner Graph hợp khi cần duyệt rất sâu với độ trễ thấp cho ứng dụng. Ở đây câu hỏi là phân tích và gợi ý, chạy trên dữ liệu đã có trong warehouse.
+
+| Đỉnh hoặc cạnh | Nhãn | Từ view | Khoá |
+|---|---|---|---|
+| Đỉnh | `Customer` | `customer`: mã khách, thành phố, nguồn khách. Không có tên và email | `customer_id` |
+| Đỉnh | `Product` | `product`: tên, danh mục, giá niêm yết | `product_id` |
+| Đỉnh | `Supplier` | `supplier` | `supplier_id` |
+| Cạnh | `Bought` | `bought`: mỗi cặp khách và sản phẩm một cạnh, có số đơn, số lượng, đã trả chưa | `customer_id`, `product_id` |
+| Cạnh | `Supplies` | `supplies`: nhà cung cấp giao sản phẩm nào | `supplier_id`, `product_id` |
+
+## Các bước
+
+**1. Tạo graph.** Mở `sql/07a_graph.sql` trong BigQuery Studio rồi bấm **Run**. File tạo dataset `shop_graph`, năm view và graph `commerce`. Câu cuối đếm số đỉnh và cạnh.
+
+Đọc câu `CREATE PROPERTY GRAPH` trong file. `KEY` cho biết cột nào định danh một đỉnh hay một cạnh. `SOURCE KEY ... REFERENCES` và `DESTINATION KEY ... REFERENCES` cho biết cạnh đi từ đỉnh nào tới đỉnh nào.
+
+**2. Hỏi theo quan hệ.** Mở `sql/07b_graph_queries.sql`, chạy từng câu:
+
+| Câu | Hỏi gì | Số bước trên graph |
+|---|---|---|
+| 1 | Khách mua áo phao P097 còn mua gì | 2 |
+| 1, bản SQL | Cùng câu hỏi, viết bằng JOIN | |
+| 2 | Khách từng trả hàng của NCC04 đang mua của nhà cung cấp nào khác | 4 |
+| 3 | Vẽ đường đi của câu 1 | 2 |
+
+Ở câu 3, kết quả trả về đường đi dạng JSON bằng `TO_JSON`. BigQuery Studio dùng dạng này để vẽ graph thay vì in bảng.
+
+**3. Đổi câu hỏi.** Sửa câu 1 để hỏi về áo khoác khác, ví dụ P037. Sửa câu 2 để chỉ đếm khách đã mua từ hai đơn trở lên, bằng điều kiện trên cạnh: `-[b:Bought]->` và `WHERE b.so_don >= 2`.
+
+## Tự kiểm tra
+
+- Câu đếm ở bước 1: 600 khách, 120 sản phẩm, 8 nhà cung cấp, 3.135 cạnh `Bought`.
+- Câu 1: đứng đầu là P011 "Bộ pyjama basic be" và P013 "Áo phao dáng rộng xanh rêu", mỗi món 7 khách. Tiếp theo là P037 và P091, mỗi món 6 khách.
+- Câu 1 bản SQL ra đúng kết quả như bản GQL.
+- Câu 2: NCC06 đứng đầu với 37 khách, NCC01 với 36 khách. Có 50 khách từng trả hàng của NCC04.
+
+## Vận hành trong production
+
+- Graph đọc thẳng từ view, nên mart đổi thì graph đổi theo. Không có bước đồng bộ như vector.
+- Cạnh `bought` gộp theo cặp khách và sản phẩm. Dữ liệu lớn thì nên chuyển view này thành bảng, làm mới cùng lịch với mart, để mỗi câu GQL không phải gộp lại từ đầu.
+- Thêm loại đỉnh hay cạnh mới, ví dụ "khách xem sản phẩm" từ log hành vi, thì chạy lại `CREATE OR REPLACE PROPERTY GRAPH`.
+
+## Dễ sai
+
+- BigQuery **không kiểm tra** khoá có duy nhất hay không. Nếu view `bought` có hai dòng cho cùng một cặp khách và sản phẩm, câu đếm sẽ sai mà không báo lỗi. Vì vậy view gộp bằng `GROUP BY customer_id, product_id`.
+- Đưa tên và email khách vào đỉnh `Customer`. Graph là một cửa đọc dữ liệu mới, cũng phải phân quyền như bảng.
+- Quên bỏ dòng `UNKNOWN` của `dim_product`. Mọi hàng không rõ mã sẽ thành một "sản phẩm" nối với rất nhiều khách.
+
+## Chi phí
+
+Câu GQL tính tiền như câu SQL, theo số byte quét. Cần dùng giá on-demand, hoặc reservation bản Enterprise trở lên. Project lab dùng on-demand. Graph không tốn thêm tiền lưu trữ.
+
+## Nguồn
+
+- [BigQuery Graph](https://docs.cloud.google.com/bigquery/docs/graph-overview)
+- [Tạo và hỏi một graph](https://docs.cloud.google.com/bigquery/docs/graph-create)
+- [Schema của graph](https://docs.cloud.google.com/bigquery/docs/graph-schema-overview)
+- [Cú pháp GQL](https://docs.cloud.google.com/bigquery/docs/graph-query-overview)
+- [Vẽ graph](https://docs.cloud.google.com/bigquery/docs/graph-visualization)

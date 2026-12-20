@@ -1,0 +1,194 @@
+---
+title: "[AI Operator] Lab 11 · Vận hành Data Platform qua lớp metadata"
+description: "Dựng lớp metadata cho Data Platform của bộ lab, rồi cho một agent dùng nó để kiểm kê, lần lineage, tìm nguyên nhân job lỗi và xem bảng nào đang được dùng."
+section: labs
+order: 15
+---
+
+## Mục đích
+
+Đây là bài của **AI operator**. AI consumer ở Lab 9 và Lab 10 đọc **dữ liệu** để trả lời người dùng. AI operator đọc **metadata**, tức thông tin về chính hệ thống dữ liệu, để hỗ trợ DE vận hành.
+
+| | AI consumer | AI operator |
+|---|---|---|
+| Đọc | Bảng, vector, graph, semantic layer | File, bảng, schema, code, lịch sử job, lineage, runbook |
+| Câu hỏi ví dụ | Doanh thu tháng 11 là bao nhiêu? | Bảng doanh thu được tạo từ đâu? Job nào lỗi đêm qua? |
+| Người dùng | Người làm business, khách hàng | Data engineer |
+
+Bài này đi qua ba bước: DP sinh ra metadata, metadata được gom thành một **lớp metadata interface**, rồi agent dùng lớp đó làm nguồn kiến thức.
+
+## Vận hành một Data Platform trưởng thành cần metadata gì
+
+AI operator chỉ làm tốt khi Data Platform đã chuẩn: code nằm trên git, pipeline chạy qua công cụ điều phối, hạ tầng được khai báo, mọi thứ có log. Việc vận hành nào giao được cho agent phụ thuộc vào độ trưởng thành đó.
+
+| Nhóm metadata | Ví dụ | Thường nằm ở | Cửa cho agent |
+|---|---|---|---|
+| Code và định nghĩa | Model dbt, file SQL, schema YAML, mô tả bảng cột, lịch sử merge request | GitLab | API của GitLab |
+| Điều phối | DAG, lần chạy, trạng thái và log của từng task | Airflow, Cloud Composer | MCP của Composer |
+| Hạ tầng | Pod, deployment, tài nguyên, sự kiện | Kubernetes, GKE | MCP của GKE |
+| Lưu trữ | Bucket, thư mục, số file, dung lượng | Cloud Storage | MCP của Cloud Storage |
+| Warehouse | Bảng, partition, số dòng, job, byte quét | BigQuery | MCP của BigQuery, `INFORMATION_SCHEMA` |
+| Lineage | Bảng nào sinh ra bảng nào | Data lineage | MCP của Data lineage |
+| Danh mục | Mô tả, thuật ngữ, chủ sở hữu | Knowledge Catalog | MCP của Knowledge Catalog |
+| Log và giám sát | Log lỗi, cảnh báo, metric | Cloud Logging, Cloud Monitoring | MCP của Logging, Monitoring |
+| Hướng dẫn vận hành | Runbook, báo cáo sự cố, lịch trực, SLA | Wiki, GitLab | Tài liệu, file |
+
+Các cửa MCP trong bảng đều là remote MCP server do Google cung cấp, theo [danh sách sản phẩm hỗ trợ MCP](https://docs.cloud.google.com/mcp/supported-products). Một số đang ở bản Preview.
+
+Độ trưởng thành quyết định agent làm được tới đâu:
+
+| Độ trưởng thành | Có gì | Agent operator làm được |
+|---|---|---|
+| Chạy tay | Code trong repo, chạy bằng tay | Kiểm kê, đọc lỗi job, lần lineage từ lịch sử job |
+| Có điều phối | Thêm DAG, lịch chạy, log task | Thêm: biết task nào trễ, task nào hỏng, chạy lại từ đâu |
+| Có quản trị | Thêm test chất lượng, SLA, lineage tự động, runbook, lịch trực | Thêm: đánh giá ảnh hưởng, đề xuất bản sửa thành merge request cho người duyệt |
+
+Bộ lab đang ở mức **chạy tay**. Bài này chỉ dùng metadata đã có sẵn, không dựng thêm hệ thống.
+
+## Metadata đang có trong bộ lab
+
+| Nhóm | Trong bộ lab | Ví dụ | Agent đọc bằng |
+|---|---|---|---|
+| Lưu trữ | Bucket `vertex-lab-517803-shop` | `raw/` có file nguồn của 8 bảng và chính sách bán hàng. `receipts/` có 12 ảnh phiếu nhập | `storage_inventory` |
+| Warehouse | 5 dataset `shop_raw`, `shop_stg`, `shop_mart`, `shop_ai`, `shop_graph` | `fct_order_item` có 3.775 dòng. Bảng staging là view, không có số dòng | `table_inventory`, `get_schema` |
+| Danh mục | Mô tả bảng và cột ghi ở Lab 2 | Mô tả của `fct_order_item` | `search_entries`, `lookup_context` qua MCP |
+| Code | File SQL, notebook, script của từng lab | `02b_marts.sql` tạo tầng mart | `read_pipeline`, `read_sql_file` |
+| Lịch sử chạy | `INFORMATION_SCHEMA.JOBS` | Job lỗi, job nào ghi vào bảng nào, bảng nào được đọc bao nhiêu lần | `list_failed_jobs`, `table_lineage`, `table_usage` |
+| Hướng dẫn vận hành | `labs/metadata/runbook.md` | Job lỗi thì xem gì trước, xem gì sau | Nạp vào instruction của agent |
+| Chưa có | Điều phối, hạ tầng, log ứng dụng | Bộ lab chạy tay, không có Airflow hay Kubernetes | |
+
+Bộ lab không có công cụ điều phối, nên không có DAG để đọc. Thay vào đó, bài khai báo pipeline trong `labs/metadata/pipeline.yaml`: mỗi bước thuộc tầng nào, chạy file nào, đọc bảng nào, ghi bảng nào, và ai dùng kết quả. File này đóng vai `manifest.json` của dbt hay DAG của Airflow.
+
+## Lớp metadata interface: DP → metadata → agent
+
+| Lớp | Trong bộ lab |
+|---|---|
+| **Data Platform** | Bucket, BigQuery, code trong `labs/sql`, `labs/notebooks`, `labs/scripts` |
+| **Metadata** | Danh sách file, `INFORMATION_SCHEMA`, Knowledge Catalog, `pipeline.yaml`, lịch sử job, `runbook.md` |
+| **Metadata interface** | 12 tool của agent: 10 hàm Python và 2 tool MCP của Knowledge Catalog |
+| **Agent** | `shop_ops`: nạp runbook vào instruction, gọi tool khi cần |
+
+Interface có hai kiểu:
+
+| Kiểu | Ví dụ | Ai bảo trì | Đổi lại |
+|---|---|---|---|
+| Hàm Python tự viết | `table_lineage` chạy một câu SQL cố định trên `INFORMATION_SCHEMA.JOBS` | Đội data | Kiểm soát chặt, nhưng phải tự viết cho từng service |
+| MCP của service | `search_entries` của Knowledge Catalog | Google | Có sẵn, nhưng một server có cả tool ghi và xoá. Phải lọc chỉ lấy tool đọc |
+
+MCP server của Knowledge Catalog có 13 tool, trong đó có `upsert_entry` và `delete_entry`. Agent chỉ lấy `search_entries` và `lookup_context` bằng `tool_filter`.
+
+## Có cần vector hoá hay đưa metadata vào graph không
+
+Lab 10 dùng vector để tìm sản phẩm theo nghĩa, còn giá và tồn kho thì tra ở bảng vì đổi liên tục. Metadata cũng chia như vậy.
+
+| Loại metadata | Đặc điểm | Đưa cho agent bằng | Vector | Graph |
+|---|---|---|---|---|
+| Kiểm kê: file, bảng, số dòng, dung lượng | Có cấu trúc, đổi liên tục, phải chính xác | Gọi API hoặc `INFORMATION_SCHEMA` lúc hỏi | Không. Con số vector hoá từ hôm qua là số sai hôm nay | Không |
+| Lịch sử job, log | Có cấu trúc, theo thời gian | Truy vấn có bộ lọc | Không | Không |
+| Schema, mô tả bảng | Có cấu trúc và chữ | Tìm trên catalog | Catalog đã tìm theo nghĩa. Tự vector hoá chỉ khi có hàng nghìn bảng mà catalog không đủ | Không |
+| Lineage | Chính là một đồ thị | Manifest, lịch sử job | Không | Khi lớn. Câu "hỏng bảng này thì ảnh hưởng tới đâu" cần đi nhiều bước. Ít bảng thì đọc manifest là đủ |
+| Code SQL | Văn bản dài | Đọc theo tên file, tên lấy từ manifest | Khi có hàng nghìn model, để tìm "đoạn code nào tính doanh thu" | Không |
+| Runbook, báo cáo sự cố | Văn bản | Ít thì nạp thẳng vào instruction | Khi có hàng trăm báo cáo sự cố, để tìm sự cố giống lần này | Không |
+
+Kết luận cho bộ lab: không cần vector database hay graph database cho metadata. Phần lớn metadata vận hành có cấu trúc và đổi liên tục, nên agent hỏi thẳng nguồn. Runbook ngắn nên nạp vào instruction. Pipeline có 11 bước nên đọc manifest là đủ.
+
+Khi DP lớn lên, hai chỗ đầu tiên cần thêm là: vector cho kho runbook và báo cáo sự cố, graph cho lineage. Google đã có Data lineage tự ghi lineage của job BigQuery, kèm MCP server riêng.
+
+## Các bước
+
+**1. Đọc lớp metadata.** Mở ba file:
+
+- `labs/metadata/pipeline.yaml`: 11 bước pipeline và 2 consumer.
+- `labs/metadata/runbook.md`: bốn tình huống vận hành, mỗi tình huống ghi gọi tool nào theo thứ tự nào.
+- `labs/agents/shop_ops/agent.py`: 10 hàm Python chia thành bốn nhóm lưu trữ, bảng, code, lịch sử chạy, cộng 2 tool MCP của catalog. Dòng `RUNBOOK = ...` nạp runbook vào instruction.
+
+**2. Đưa code lên Cloud Shell.** Mở Cloud Shell như Lab 10. Bấm menu ba chấm, chọn **Upload**, tải lên ba thư mục `labs/agents`, `labs/sql` và `labs/metadata`. Agent đọc file SQL và manifest từ `~/sql` và `~/metadata`, nên cả ba phải nằm cạnh nhau trong thư mục home. Nếu đã có `~/agents` từ Lab 10, vẫn tải lại để có bản mới của `shop_ops`.
+
+**3. Bật môi trường và đặt biến.** Môi trường Python dùng lại của Lab 10. Thêm biến `BUCKET` cho tool kiểm kê file.
+
+```bash
+source ~/adk-env/bin/activate
+gcloud config set project vertex-lab-517803
+export PROJECT_ID=vertex-lab-517803 REGION=us-central1 BUCKET=vertex-lab-517803-shop
+export GOOGLE_CLOUD_PROJECT=$PROJECT_ID GOOGLE_CLOUD_LOCATION=global GOOGLE_GENAI_USE_ENTERPRISE=True
+```
+
+**4. Chạy agent.**
+
+```bash
+cd ~/agents
+adk web --port 8080 --allow_origins "regex:https://.*\.cloudshell\.dev"
+```
+
+Bấm **Web Preview**, chọn **Preview on port 8080**, rồi chọn `shop_ops`. Với mỗi câu hỏi bên dưới, bấm vào từng bước trong giao diện để xem agent gọi tool nào.
+
+### Phần A · Kiểm kê
+
+**5.** Hỏi: `Bucket của lab có những thư mục nào? Mỗi thư mục bao nhiêu file, bao nhiêu MB?`
+
+**6.** Hỏi: `Dataset shop_mart có những bảng nào? Bảng nào lớn nhất, cập nhật lần cuối khi nào?`
+
+### Phần B · Code và lineage
+
+**7.** Hỏi: `Bảng shop_mart.fct_order_item được tạo bởi file nào, đọc từ những bảng nào? Cột net_revenue tính thế nào?`
+
+**8.** Hỏi: `Nếu dữ liệu shop_raw.returns bị sai thì những bảng và ứng dụng nào bị ảnh hưởng?`
+
+### Phần C · Job lỗi theo runbook
+
+**9. Tạo hai job lỗi.** Chạy `sql/11a_broken.sql` và `sql/11b_broken.sql` trong BigQuery Studio. Đọc lỗi và tự đoán nguyên nhân trước khi hỏi agent.
+
+**10.** Hỏi: `Hôm nay có job nào lỗi? Tìm nguyên nhân và đề xuất cách sửa.` So các tool agent gọi với thứ tự trong mục "Job lỗi" của runbook. Tự chạy câu SQL agent đề xuất để kiểm tra.
+
+### Phần D · Tần suất sử dụng
+
+**11.** Hỏi: `7 ngày qua bảng nào được đọc nhiều nhất? Bảng nào trong shop_ai không được đọc lần nào?`
+
+**12. Tắt** `adk web` bằng Ctrl+C.
+
+## Tự kiểm tra
+
+**Phần A**, khi bucket chỉ có file của các lab trước, mỗi notebook Lab 4 và Lab 5 chạy một ngày:
+
+- Bucket có 33 file, khoảng 2,2 MB. Thư mục lớn nhất là `raw/web_events`, khoảng 1 MB. `receipts` có 12 ảnh, `ai` có 2 file kết quả của Lab 4 và Lab 5.
+- `shop_mart` có 4 bảng. Lớn nhất là `fct_order_item` với 3.775 dòng. Agent đọc được thời điểm cập nhật cuối của từng bảng.
+
+**Phần B:**
+
+- Câu 7: file `02b_marts.sql`. `net_revenue` bỏ đơn huỷ, trừ giảm giá, trừ hoàn tiền.
+- Câu 7: hai nguồn lineage nói khác nhau, và agent phải nêu ra điều đó. Manifest ghi `fct_order_item` đọc từ các view `shop_stg`. Lịch sử job ghi đọc từ `shop_raw.order_items`, `orders`, `products`, `returns`, vì BigQuery ghi lại bảng gốc bên dưới view.
+- Câu 8: `shop_raw.returns` → `fct_order_item` → `mart_daily_sales` và các view của `shop_graph`. Ứng dụng bị ảnh hưởng là data agent `shop-analyst`, vì metric tỷ lệ trả hàng, và trợ lý mua sắm, vì graph mua kèm.
+
+**Phần C:**
+
+| Job | Nguyên nhân | Cách sửa |
+|---|---|---|
+| 11a | Cột `revenue` không tồn tại trong `fct_order_item` | Dùng `net_revenue` |
+| 11b | `order_ts` ở raw có hai định dạng ngày, cửa hàng ghi `dd/mm/yyyy` | Đọc từ `shop_stg.stg_orders`, nơi đã xử lý |
+
+Với 11b, agent phải tìm bước pipeline liên quan, rồi **xem vài dòng dữ liệu** để nêu được định dạng thứ hai. Nếu nó chỉ thay bằng `SAFE.PARSE_DATETIME`, job sẽ chạy nhưng đơn cửa hàng rơi vào nhóm NULL. Đó là bản sửa sai, và là lý do cần người duyệt.
+
+**Phần D:** `fct_order_item` thường đứng đầu, vì Lab 2, Lab 8 và Lab 9 đều đọc nó. Số lần đọc cụ thể tuỳ số câu đã chạy. Agent phải nêu được ít nhất một bảng trong `shop_ai` không được đọc trong 7 ngày, và không tự đề xuất xoá.
+
+## Dễ sai
+
+- Dùng tìm kiếm trên catalog để kiểm kê. Theo tài liệu, tìm kiếm trên Knowledge Catalog nhằm khám phá, không đảm bảo trả về đủ mọi bảng. Kiểm kê thì đọc `INFORMATION_SCHEMA`.
+- Gắn cả MCP server mà không lọc tool. Agent sẽ có cả quyền gọi `delete_entry`.
+- Sửa code mà quên sửa `pipeline.yaml`. Manifest lệch với thực tế, agent lần lineage sai. Vì vậy agent đối chiếu manifest với lịch sử job.
+- Gọi MCP bị từ chối quyền: theo tài liệu, người gọi cần `roles/mcp.toolUser` và quyền đọc catalog.
+- Cột `query` trong `INFORMATION_SCHEMA.JOBS` có thể chứa dữ liệu nhạy cảm nằm trong câu SQL. Phân quyền cho agent như phân quyền cho người.
+- Cho agent tự sửa, tự chạy lại hay tự xoá. Một bản sửa sai có thể ghi đè bảng đúng. Agent chỉ đọc và đề xuất.
+
+## Chi phí
+
+Trả theo token của model, cộng câu SQL trên `INFORMATION_SCHEMA` theo byte quét, tối đa 100 MB mỗi câu. Liệt kê file trong bucket và tìm trên Knowledge Catalog không có tài nguyên chạy nền.
+
+## Nguồn
+
+- [Sản phẩm Google Cloud có remote MCP server](https://docs.cloud.google.com/mcp/supported-products)
+- [Knowledge Catalog remote MCP server](https://docs.cloud.google.com/knowledge-catalog/docs/use-remote-mcp)
+- [BigQuery MCP server](https://docs.cloud.google.com/bigquery/docs/reference/mcp)
+- [INFORMATION_SCHEMA.JOBS](https://docs.cloud.google.com/bigquery/docs/information-schema-jobs)
+- [INFORMATION_SCHEMA.PARTITIONS](https://docs.cloud.google.com/bigquery/docs/information-schema-partitions)
+- [Cloud Storage · liệt kê object](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/list)
+- [ADK · MCP tools](https://google.github.io/adk-docs/tools/mcp-tools/)

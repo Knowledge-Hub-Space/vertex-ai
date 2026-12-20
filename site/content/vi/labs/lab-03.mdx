@@ -1,0 +1,83 @@
+---
+title: "[AI Processor] Lab 3 · Gắn nhãn bình luận bằng hàm AI trong SQL"
+description: "AI.GENERATE đọc bình luận ngay trong SQL, trả về cảm xúc, lý do và tóm tắt cho từng bình luận."
+section: labs
+order: 7
+---
+
+## Mục đích
+
+Lab 3, 4 và 5 là giai đoạn làm giàu dữ liệu. AI processor biến dữ liệu phi cấu trúc thành cột có cấu trúc, lưu trong BigQuery, để phân tích được như mọi bảng khác:
+
+| Lab | Dữ liệu | Cách làm |
+|---|---|---|
+| 3 | Bình luận, văn bản | Hàm `AI.GENERATE` trong câu SQL |
+| 4 | Mô tả sản phẩm, văn bản | Notebook gọi Gemini, tự lo từng bước |
+| 5 | Phiếu nhập kho, ảnh | Notebook gọi Gemini, model đọc được ảnh |
+
+Lab 3 và Lab 4 cùng xử lý văn bản, chỉ khác cách làm. Lab 3 dùng cách ngắn nhất: gọi model ngay trong SQL.
+
+Bình luận của khách là văn bản tự do, có câu gõ không dấu, nên không GROUP BY được. Cột `reason_code` của hàng trả phần lớn là `khac`. Bài này chuyển mỗi bình luận thành một dòng dữ liệu:
+
+| Cột | Nguồn | Ví dụ |
+|---|---|---|
+| review_id, product_id, rating | Có sẵn | RV0007, P018, 2 |
+| review_text | Bình luận gốc | quan chat qua, size M ma nhu size S |
+| cam_xuc | AI đọc | tieu_cuc |
+| ly_do | AI đọc | chat_size |
+| tom_tat | AI viết | Quần chật hơn size ghi |
+
+Dòng ví dụ chỉ minh hoạ dạng của bảng.
+
+## Vì sao dùng thành phần này
+
+Bình luận đã ở BigQuery. `AI.GENERATE` gọi Gemini ngay trong câu SELECT, không phải dựng thêm service. Hàm chạy bằng quyền của người chạy câu SQL, không cần tạo connection.
+
+`output_schema` kèm danh sách `enum` hướng model trả về đúng các nhãn cho trước. Nhờ vậy kết quả dùng được như một cột bình thường.
+
+Hàm AI trong SQL là tính năng của nền tảng. Kho dữ liệu open source hoặc chạy tại chỗ thường không có. Khi đó cần một job hoặc notebook đi hết luồng: đọc bình luận, gọi model, parse kết quả, ghi vào bảng. Lab 4 làm đúng luồng đó với mô tả sản phẩm.
+
+## Các bước
+
+**1. Thử prompt trong Agent Studio.** Mở Agent Studio trong console, dán prompt ở `sql/03a_review_to_table.sql` cùng ba, bốn bình luận. Sửa prompt ở đây nhanh hơn sửa trong SQL.
+
+**2. Nạp đáp án để chấm điểm.** Mở bucket trong Cloud Storage, tạo thư mục `truth`, tải `labs/data/truth/review_truth.csv` vào đó. Sau đó mở `sql/03_load_truth.sql` trong BigQuery Studio, thay `__BUCKET__` bằng tên bucket, rồi bấm **Run**. File tạo dataset `shop_ai` và bảng `review_truth`. Đáp án do người gán, chỉ dùng để chấm, không đưa vào prompt.
+
+**3. Đọc `sql/03a_review_to_table.sql`.** File làm ba việc: chọn bình luận **chưa** xử lý, gọi Gemini, ghi kết quả bằng MERGE.
+
+**4. Chạy thử 20 bình luận rồi chấm.**
+
+```bash
+scripts/run_sql.sh sql/03a_review_to_table.sql
+scripts/run_sql.sh sql/03b_review_check.sql
+```
+
+**5. Xem các câu sai và sửa prompt** nếu cần. Muốn chấm lại từ đầu thì xoá bảng `shop_ai.review_insight` trước.
+
+**6. Bỏ dòng `LIMIT 20` và chạy lại.** Chỉ những bình luận còn lại gọi model.
+
+## Tự kiểm tra
+
+- `review_insight` có 563 dòng, cột `error` trống.
+- `03b_review_check.sql` cho tỷ lệ đúng của cột `ly_do`. Đặt mục tiêu, ví dụ 90%, trước khi xem kết quả, rồi đọc từng câu sai.
+- Trong đáp án, quần jean của NCC04 có 32 bình luận chê chật, áo thun của NCC07 có 12 bình luận chê phai màu. Kết quả của AI phải chỉ về cùng hướng.
+- Có 15 bình luận cho 4 hoặc 5 sao nhưng vẫn phàn nàn. Cột `cam_xuc` phải bắt được phần lớn số này, còn `rating` thì không.
+- Chạy lại file lần nữa: bảng `review_todo` có 0 dòng và không tốn token.
+
+Kết quả dùng ở đâu: data agent ở Lab 8 và Lab 9 đọc bảng này để giải thích vì sao một nhà cung cấp bị trả hàng nhiều.
+
+## Dễ sai
+
+- Gọi `AI.GENERATE` trong câu có JOIN hoặc LIMIT. Số dòng thật sự gửi tới model có thể khác dự tính. Google khuyên ghi các dòng cần xử lý ra một bảng trước, và `review_todo` làm đúng việc đó.
+- Đặt hàm AI trong view. Mỗi lần truy vấn view là một lần trả tiền.
+- Ghi đè bình luận gốc. Luôn giữ `review_text` cạnh nhãn của AI để kiểm tra lại được.
+
+## Chi phí
+
+563 câu ngắn với Gemini 3.5 Flash-Lite. <Claim level="illustration">Ước tính dưới 1 USD cho cả bài.</Claim>
+
+## Nguồn
+
+- [AI.GENERATE](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-generate)
+- [Quyền cho AI functions](https://docs.cloud.google.com/bigquery/docs/permissions-for-ai-functions)
+- [Giá model](https://cloud.google.com/vertex-ai/generative-ai/pricing)

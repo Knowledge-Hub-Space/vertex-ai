@@ -1,0 +1,22 @@
+---
+title: "Bigtable"
+description: "Online store cho Feature Store: phục vụ feature mới nhất với độ trễ thấp."
+section: vertex-docs
+order: 30
+---
+
+## Vai trò với Vertex
+
+Bigtable là dịch vụ database của Google Cloud. Với Vertex, nó là kiểu **online serving được khuyên dùng của Feature Store**:
+
+- Đồng bộ liên tục (gần realtime) từ BigQuery chỉ có với Bigtable.
+- Kiểu Optimized cũ tắt hẳn ngày 17/02/2027, Google khuyên chuyển sang Bigtable.
+
+## Cần biết
+
+- Bigtable online serving không quản lý embedding.
+- Dòng bị xoá ở bảng BigQuery nguồn vẫn còn trong feature view sau khi sync; muốn xoá phải xoá cả feature view.
+
+## Nguồn
+
+- [Online serving types](https://docs.cloud.google.com/vertex-ai/docs/featurestore/latest/online-serving-types)

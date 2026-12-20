@@ -1,0 +1,21 @@
+---
+title: "Pipelines"
+description: "Chạy serverless chuỗi bước ML, tự ghi metadata, lineage và metric."
+section: vertex-docs
+order: 5
+---
+
+## Là gì
+
+Pipelines chạy serverless các pipeline ML viết bằng Kubeflow Pipelines (được khuyên dùng) hoặc TFX. Mỗi lần chạy tự ghi metadata, lineage và metric vào ML Metadata.
+
+Với DE, đây là "Airflow cho ML": điều phối các bước chuẩn bị dữ liệu, train, đánh giá, đăng ký model.
+
+## Input → Output
+
+- **Input**: định nghĩa pipeline, dữ liệu ở BigQuery hoặc Cloud Storage.
+- **Output**: model, metric, lineage của từng lần chạy.
+
+## Nguồn
+
+- [Pipelines introduction](https://docs.cloud.google.com/vertex-ai/docs/pipelines/introduction)

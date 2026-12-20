@@ -1,0 +1,30 @@
+---
+title: "Vector Search"
+description: "Index embedding và tìm theo nghĩa. Bản 2.0 đổi tên thành Agent Retrieval."
+section: vertex-docs
+order: 7
+---
+
+## Là gì
+
+Vector Search lưu embedding thành index và tìm các vector gần nhất, tức tìm theo nghĩa thay vì theo từ khoá. Vector Search 2.0 nay gọi là **Agent Retrieval**.
+
+## Input → Output
+
+- **Input**: embedding (ví dụ tạo bằng `AI.GENERATE_EMBEDDING`).
+- **Output**: danh sách item gần nhất với câu truy vấn.
+
+## Nối với Data Platform
+
+- **L6**: file vector ở Cloud Storage nạp vào index (cập nhật batch qua content delta URI). Vai **AI consumer**.
+
+## Cần biết
+
+- Chọn kiểu cập nhật **lúc tạo index**: batch hoặc streaming.
+- Streaming upsert truy vấn được sau vài giây.
+- Index batch **không chuyển được** sang streaming. Nghĩ kỹ độ tươi dữ liệu cần có trước khi tạo.
+
+## Nguồn
+
+- [Manage indexes](https://docs.cloud.google.com/vertex-ai/docs/vector-search/create-manage-index)
+- [Update and rebuild](https://docs.cloud.google.com/vertex-ai/docs/vector-search/update-rebuild-index)

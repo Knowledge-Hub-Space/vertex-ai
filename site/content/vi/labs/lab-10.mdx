@@ -1,0 +1,131 @@
+---
+title: "[AI Consumer] Lab 10 · Trợ lý mua sắm dùng vector, graph và bảng"
+description: "Một agent ADK dùng ba dạng dữ liệu: vector để tìm theo nghĩa, graph để gợi ý mua kèm, bảng để xem giá và tồn kho."
+section: labs
+order: 14
+---
+
+## Mục đích
+
+Lab 9 là consumer cho người phân tích. Lab này là consumer cho **khách mua hàng**: một trợ lý chat trên app.
+
+Một câu trả lời của trợ lý cần ba dạng dữ liệu, mỗi dạng do một lab trước dựng:
+
+| Khách hỏi | Tool | Dạng dữ liệu | Dựng ở |
+|---|---|---|---|
+| "Áo ấm đi Đà Lạt dưới 500 nghìn" | `search_products` | Vector, rồi bảng | Lab 6, Lab 2 |
+| "Mua kèm gì với cái áo này?" | `bought_together` | Graph | Lab 7 |
+
+## Nhắc lại: ADK
+
+ADK (Agent Development Kit) là framework mã nguồn mở để viết agent bằng Python, đã giới thiệu ở [trang ADK](/vi/vertex/docs/adk). Một agent ADK có bốn phần. Trợ lý của bài nằm trong `agents/shop_assistant/agent.py`:
+
+| Phần | Là gì | Trong trợ lý mua sắm |
+|---|---|---|
+| Model | LLM đọc câu hỏi, chọn tool, viết câu trả lời | `gemini-3.8-flash` |
+| Instruction | Vai trò và luật của agent | "Chỉ giới thiệu sản phẩm có trong kết quả". "Không tìm thấy thì nói là shop chưa có" |
+| Tool | Hàm Python agent được phép gọi. Tên hàm, tham số và docstring cho model biết khi nào gọi, truyền gì | `search_products(need, max_price)` và `bought_together(product_id)` |
+| `root_agent` | Biến ADK tìm để chạy, gom ba phần trên | `Agent(name="shop_assistant", model=..., instruction=..., tools=[...])` |
+
+Khi khách hỏi `Mình sắp đi Đà Lạt, cần áo ấm dưới 500 nghìn`, ADK chạy một vòng lặp:
+
+1. Model đọc câu hỏi, instruction và docstring của hai tool.
+2. Model quyết định gọi `search_products(need="áo ấm đi Đà Lạt", max_price=500000)`.
+3. ADK chạy hàm Python đó và đưa kết quả về cho model: tên, giá, size còn hàng của tối đa 5 món.
+4. Model viết câu trả lời từ kết quả. Nếu cần thêm thông tin, model gọi tiếp một tool khác rồi quay lại bước 3.
+
+Câu sau `Mua kèm gì với áo phao P097?` nằm trong cùng một **session**. ADK giữ lịch sử hội thoại của session, nên model biết khách đang nói tiếp chuyện mua sắm.
+
+Model không tự viết SQL hay gọi Agent Retrieval. Nó chỉ chọn tool và tham số. Code bên trong tool mới chạm vào dữ liệu, và code đó do data engineer viết, review và kiểm soát quyền.
+
+Bài chạy agent bằng `adk web` trong Cloud Shell, giao diện thử hiện từng bước agent làm. Lên production thì deploy agent lên Agent Runtime.
+
+## Vì sao cần
+
+Mỗi dạng dữ liệu giỏi một việc:
+
+- **Vector** tìm theo nghĩa: "áo ấm đi Đà Lạt" ra áo phao, dù không trùng chữ nào.
+- **Graph** đi theo quan hệ: khách mua món này còn mua món nào.
+- **Bảng** giữ thứ đổi thường xuyên và phải chính xác: giá, size còn hàng.
+
+Vector database không giữ giá và tồn kho, vì hai thông tin này đổi liên tục. Đồng bộ chúng sang vector database thì luôn có lúc lệch. Agent tra ở BigQuery mỗi lần hỏi.
+
+## Vì sao chọn cách này
+
+`search_products` làm hai bước:
+
+1. Gửi lời khách sang Agent Retrieval, lấy 30 sản phẩm gần nghĩa nhất theo đúng thứ tự trả về.
+2. Tra giá và size còn hàng ở BigQuery, lọc theo giá khách đưa, giữ 5 món đầu.
+
+`bought_together` chạy một câu GQL trên graph `shop_graph.commerce`, giống câu 1 của Lab 7.
+
+Cả hai tool đều đưa giá trị vào SQL bằng **tham số** (`@ids`, `@pid`), không ghép chuỗi. Lời khách gõ không bao giờ trở thành một phần của câu SQL.
+
+## Các bước
+
+**1. Đọc `agents/shop_assistant/agent.py`.** Tìm ba chỗ: lời gọi Agent Retrieval, câu SQL tra giá và tồn kho, câu GQL.
+
+**2. Đưa code lên Cloud Shell.** Trên Google Cloud console, bấm **Activate Cloud Shell**. Trong cửa sổ Cloud Shell, bấm menu ba chấm, chọn **Upload**, chọn thư mục `labs/agents` trên máy. Thư mục được tải vào `~/agents`.
+
+**3. Cài thư viện.** Tạo một môi trường Python riêng để không đụng vào Python có sẵn của Cloud Shell. Lần đầu cài mất vài phút.
+
+```bash
+python3 -m venv ~/adk-env
+source ~/adk-env/bin/activate
+pip install -r ~/agents/requirements.txt
+```
+
+**4. Đặt biến môi trường.** `PROJECT_ID` và `REGION` cho code của tool. Ba biến còn lại để ADK gọi Gemini qua Google Cloud, giống `env.sh`.
+
+```bash
+gcloud config set project vertex-lab-517803
+export PROJECT_ID=vertex-lab-517803 REGION=us-central1
+export GOOGLE_CLOUD_PROJECT=$PROJECT_ID GOOGLE_CLOUD_LOCATION=global GOOGLE_GENAI_USE_ENTERPRISE=True
+```
+
+Cloud Shell đã đăng nhập bằng tài khoản đang mở console. Code gọi BigQuery và Agent Retrieval dùng luôn tài khoản đó, không cần tạo credential.
+
+**5. Chạy giao diện web.**
+
+```bash
+cd ~/agents
+adk web --port 8080 --allow_origins "regex:https://.*\.cloudshell\.dev"
+```
+
+Bấm **Web Preview** trên thanh Cloud Shell, chọn **Preview on port 8080**. Giao diện ADK mở ở tab mới. Chọn `shop_assistant`.
+
+Mở Cloud Shell lần sau thì chạy lại `source ~/adk-env/bin/activate` và các lệnh ở bước 4, không cần cài lại.
+
+**6. Hỏi theo thứ tự trong một phiên:**
+
+1. `Mình sắp đi Đà Lạt, cần áo ấm dưới 500 nghìn`
+2. `Mua kèm gì với áo phao P097?`
+3. `Shop có giày leo núi không?`
+
+**7. Xem agent đã làm gì.** Bấm vào từng bước trong giao diện. Mỗi bước cho thấy tool nào được gọi, tham số gì, kết quả ra sao.
+
+**8. Tắt** `adk web` bằng Ctrl+C trong Cloud Shell.
+
+## Tự kiểm tra
+
+- Câu 1 gọi `search_products` với giá tối đa khoảng 500.000. Mọi món được giới thiệu đều có giá không quá mức đó và có size còn hàng.
+- Câu 2 gọi `bought_together` với `P097`. Hai món đầu là P011 "Bộ pyjama basic be" và P013 "Áo phao dáng rộng xanh rêu", mỗi món 7 khách.
+- Câu 3: agent nói shop không có, không giới thiệu món khác thay thế.
+- Mỗi tên, giá và size trong câu trả lời đều có trong kết quả của tool. Thấy một con số không có trong kết quả tool nghĩa là agent đã bịa.
+
+## Dễ sai
+
+- Thiếu collection `products` của Lab 6 hoặc graph của Lab 7: tool báo lỗi và agent trả lời chung chung. Đọc lỗi ở bước 7.
+- Agent đang chạy bằng quyền của **người đăng nhập Cloud Shell**. Đưa lên production thì dùng một service account chỉ có quyền tìm trên collection `products` và đọc `shop_mart`, `shop_graph`, `shop_raw.inventory`.
+- Gợi ý mua kèm chỉ dựa trên đơn trong quá khứ. Sản phẩm mới chưa ai mua thì graph không có cạnh nào, `bought_together` trả về rỗng.
+
+## Chi phí
+
+Trả theo token của model, cộng câu SQL và GQL theo byte quét, cộng lượt tìm trên Agent Retrieval. Không có gì chạy nền sau khi tắt `adk web`.
+
+## Nguồn
+
+- [ADK · bắt đầu với Python](https://google.github.io/adk-docs/get-started/python/)
+- [ADK · function tools](https://google.github.io/adk-docs/tools/function-tools/)
+- [Agent Retrieval · tìm kiếm](https://docs.cloud.google.com/gemini-enterprise-agent-platform/build/vector-search-2/query-search/search)
+- [Tham số trong câu truy vấn BigQuery](https://docs.cloud.google.com/bigquery/docs/parameterized-queries)

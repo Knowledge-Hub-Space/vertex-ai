@@ -1,0 +1,24 @@
+---
+title: "Model Registry"
+description: "Lưu và đánh phiên bản model, kể cả model BigQuery ML."
+section: vertex-docs
+order: 13
+---
+
+## Là gì
+
+Model Registry là danh mục model có phiên bản. Model ở đây deploy được ra Endpoint và là điều kiện để dùng Model Monitoring.
+
+## Nối với Data Platform
+
+- **L4**: model BigQuery ML đăng ký vào Registry bằng `MODEL_REGISTRY` trong `CREATE MODEL`, hoặc `ALTER MODEL`. Vai **AI consumer**.
+
+## Cần biết
+
+- Remote model của BigQuery (gọi Gemini, Claude…) **không** đăng ký được.
+- Model chạy ngoài nền tảng muốn được monitor thì đăng ký dạng reference model.
+
+## Nguồn
+
+- [Manage BQML models in Agent Platform](https://docs.cloud.google.com/bigquery/docs/managing-models-vertex)
+- [Model Monitoring overview](https://docs.cloud.google.com/vertex-ai/docs/model-monitoring/overview)

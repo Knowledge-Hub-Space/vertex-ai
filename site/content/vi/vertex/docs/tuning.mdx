@@ -1,0 +1,34 @@
+---
+title: "Tuning"
+description: "Tinh chỉnh foundation model (như Gemini) bằng ví dụ của doanh nghiệp."
+section: vertex-docs
+order: 20
+---
+
+## Là gì
+
+Tuning dạy thêm cho một foundation model bằng ví dụ riêng, để model trả lời đúng giọng, đúng định dạng hay đúng nghiệp vụ hơn. Có hai kiểu:
+
+- **Supervised fine-tuning**: mỗi ví dụ là một cặp đầu vào và câu trả lời mong muốn.
+- **Reinforcement fine-tuning**: dùng định dạng dữ liệu riêng, có trường tham chiếu để chấm.
+
+## Input → Output
+
+- **Input**: file JSONL, mỗi dòng một ví dụ, đặt ở Cloud Storage.
+- **Output**: model đã tune, gọi như model thường.
+
+## Nối với Data Platform
+
+- **L3**: DE xuất ví dụ từ BigQuery ra JSONL ở Cloud Storage. Đây là một bước transform bình thường.
+
+## Cần biết
+
+- Google khuyên có ít nhất 100–500 ví dụ.
+- Dữ liệu đã chuyển đổi và model đã tune được lưu ở region của tuning job.
+- Hạn mức (kích thước file, số ví dụ) khác nhau theo model; xem trang giới hạn của model cụ thể.
+
+## Nguồn
+
+- [Tune Gemini models (SFT)](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/tuning/supervised-tuning/use)
+- [Prepare SFT data](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/tuning/supervised-tuning/prepare-data)
+- [Reinforcement tuning dataset](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/tuning/reinforcement-tuning/reinforcement-tuning-job/tuning-dataset)

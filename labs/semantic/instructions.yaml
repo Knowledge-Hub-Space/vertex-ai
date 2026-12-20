@@ -1,0 +1,96 @@
+# Lab 8: dán toàn bộ file này vào ô "Agent instructions".
+# Khung khoá theo đúng format YAML trong tài liệu "authored context" của Conversational Analytics API:
+# system_instruction, tables, relationships, glossaries, additional_descriptions.
+#
+# File này giữ ba thành phần của semantic layer:
+#   - dimension và measure được phép dùng (tables > fields)
+#   - quan hệ giữa các bảng (relationships)
+#   - quy tắc chiều thời gian và guardrail (additional_descriptions)
+# Chỉ số và từ vựng KHÔNG nằm ở đây. Chúng nằm ở glossary.csv, để mỗi định nghĩa chỉ có một chỗ.
+# Grain và mô tả cột nằm ở table_context.yaml, nhập qua nút Customize của từng nguồn dữ liệu.
+
+- system_instruction: >-
+    Bạn là chuyên viên phân tích của một shop thời trang online. Trả lời bằng tiếng Việt, ngắn gọn,
+    kèm con số, chỉ số đã dùng và câu SQL đã chạy. Dữ liệu tính tới hết ngày 2026-12-14.
+
+- tables:
+    - table:
+        - name: shop_mart.fct_order_item
+        - fields:
+            - field:
+                - name: net_revenue
+                - aggregations: [sum]
+            - field:
+                - name: order_id
+                - aggregations: [count_distinct]
+            - field:
+                - name: is_returned
+                - aggregations: [countif]
+            - field:
+                - name: order_date
+            - field:
+                - name: channel
+            - field:
+                - name: status
+    - table:
+        - name: shop_mart.dim_product
+        - fields:
+            - field:
+                - name: category
+            - field:
+                - name: supplier_id
+            - field:
+                - name: product_name
+    - table:
+        - name: shop_mart.mart_daily_sales
+        - fields:
+            - field:
+                - name: orders
+                - aggregations: [sum]
+            - field:
+                - name: order_date
+            - field:
+                - name: channel
+    - table:
+        - name: shop_ai.review_insight
+        - fields:
+            - field:
+                - name: review_id
+                - aggregations: [count]
+            - field:
+                - name: cam_xuc
+            - field:
+                - name: ly_do
+
+- relationships:
+    - relationship:
+        - name: dong_hang_thuoc_san_pham
+        - description: Mỗi dòng hàng là một sản phẩm. Nhiều dòng hàng cùng trỏ về một sản phẩm.
+        - relationship_type: many-to-one
+        - join_type: left
+        - left_table: shop_mart.fct_order_item
+        - right_table: shop_mart.dim_product
+        - relationship_columns:
+            - left_column: product_id
+            - right_column: product_id
+    - relationship:
+        - name: binh_luan_thuoc_san_pham
+        - description: Mỗi bình luận viết cho một sản phẩm. Nhiều bình luận cùng trỏ về một sản phẩm.
+        - relationship_type: many-to-one
+        - join_type: left
+        - left_table: shop_ai.review_insight
+        - right_table: shop_mart.dim_product
+        - relationship_columns:
+            - left_column: product_id
+            - right_column: product_id
+
+- additional_descriptions:
+    - text: >-
+        Chiều thời gian là order_date. "Tháng 11" nghĩa là order_date từ 2026-11-01 tới 2026-11-30.
+        Câu hỏi theo ngày dùng mart_daily_sales vì bảng này có đủ mọi ngày, ngày không có đơn hiện là 0.
+    - text: >-
+        Câu hỏi "khách mua A còn mua gì" thì đọc graph shop_graph.commerce, cạnh Bought.
+        Không tự join fct_order_item với chính nó.
+    - text: Không đưa tên hay email khách hàng vào câu trả lời.
+    - text: Câu hỏi nằm ngoài dữ liệu, ví dụ lợi nhuận sau thuế, thì nói là không đủ dữ liệu. Không đoán.
+    - text: Không chạy câu lệnh ghi hay xoá dữ liệu.

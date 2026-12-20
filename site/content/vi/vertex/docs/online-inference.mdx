@@ -1,0 +1,36 @@
+---
+title: "Online Inference · Endpoints"
+description: "Gọi model realtime qua Endpoint, mỗi request trả kết quả ngay."
+section: vertex-docs
+order: 21
+---
+
+## Là gì
+
+Model (train riêng, AutoML, hoặc model mở từ Model Garden) được deploy lên một **Endpoint**. Ứng dụng gọi Endpoint và nhận dự đoán ngay. Khác với Batch Inference, Endpoint chạy thường trực.
+
+Các loại Endpoint:
+
+- **Dedicated public endpoint**: có URL riêng. Timeout và việc log request-response chỉ đặt được lúc tạo.
+- **Dedicated private endpoint** qua Private Service Connect: gọi trong mạng riêng.
+
+## Input → Output
+
+- **Input**: request từ ứng dụng, thường kèm feature lấy từ Feature Store.
+- **Output**: dự đoán, gợi ý.
+
+## Nối với Data Platform
+
+- Đọc feature mới nhất qua Feature Store (L5); log dự đoán có thể đẩy về BigQuery để theo dõi (L10).
+
+## Cần biết
+
+- Model custom hoặc AutoML dạng bảng phải chọn machine type khi deploy: Endpoint tốn tiền kể cả khi ít request.
+- BigQuery ML gọi được model trên Endpoint qua remote model, nhưng chỉ với shared public endpoint.
+
+## Nguồn
+
+- [Dedicated public endpoints](https://docs.cloud.google.com/vertex-ai/docs/predictions/using-dedicated-endpoints)
+- [Private Service Connect endpoints](https://docs.cloud.google.com/vertex-ai/docs/predictions/private-service-connect)
+- [Configure compute](https://docs.cloud.google.com/vertex-ai/docs/predictions/configure-compute)
+- [Remote model qua Endpoint](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-create-remote-model-https)

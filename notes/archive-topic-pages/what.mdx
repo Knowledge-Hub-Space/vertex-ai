@@ -1,0 +1,43 @@
+---
+title: "Data Platform cho AI là gì?"
+description: "Một cách nhìn thống nhất về đường đi của dữ liệu, từ nguồn tới các bài toán AI, và vị trí của AI trên đường đó."
+section: dp-for-ai
+order: 1
+topic: dp-for-ai
+part: what
+---
+
+<Glance
+  is="Một khung tư duy: ba điểm chạm của dữ liệu, ba vai của AI, bốn hình dạng dữ liệu và một lớp metadata."
+  does="Cho biết dữ liệu AI dùng đến từ đâu, đã qua những gì, ai chịu trách nhiệm, và phải thoả thuận gì với Data Engineer."
+  where="Phủ lên toàn bộ hệ thống dữ liệu: từ hệ thống nguồn, qua Data Platform, tới BI, ML, LLM, agent."
+  notFor="Không phải sản phẩm hay công cụ, không chọn công nghệ thay bạn, không dạy cách train model."
+/>
+
+## Ba điểm chạm
+
+Mọi dữ liệu trong doanh nghiệp đi qua ba điểm chạm, theo một chiều. Bấm vào từng ô để đọc vai trò.
+
+<Diagram id="dp-for-ai-system" interaction="inspect" />
+
+| Điểm chạm | Gồm những gì | Câu hỏi chính |
+|---|---|---|
+| **1 · Nguồn** | Database nghiệp vụ, file, API, IoT, ảnh, audio, tài liệu | Dữ liệu gốc ở đâu, ai sở hữu, được phép dùng không? |
+| **2 · Data Platform** | Ingest → Transform → Serving | Dữ liệu được đưa về, làm sạch, tổ chức và mở ra thế nào? |
+| **3 · Contracts** | BI, DS/mining, ML, LLM/agent, AI for DP | Mỗi bài toán cần hình dạng nào, tươi tới đâu, cam kết gì? |
+
+Kết quả ở điểm chạm 3 (log dự đoán, trace của agent, phản hồi người dùng) quay lại thành **nguồn mới** ở điểm chạm 1. Đó là vòng feedback.
+
+## Ba vai của AI
+
+| Vai | Đứng ở đâu | Làm gì | Ví dụ |
+|---|---|---|---|
+| **Processor** | Trong Transform | Biến phi cấu trúc thành có cấu trúc | OCR, speech-to-text, LLM trích lý do đổi trả, embedding |
+| **Consumer** | Điểm chạm 3 | Dùng dữ liệu đã serving | Train, predict, RAG, agent |
+| **AI for DP** | Điểm chạm 3, kết quả quay vào DP | Vận hành chính DP | Sinh SQL, mô tả cột, đề xuất quy tắc DQ |
+
+AI engineer thường chỉ nghĩ tới vai consumer. Vai **processor** mới là nơi AI engineer và DE làm chung nhiều nhất.
+
+<Callout variant="pitfall" title="Hai điều hay nhầm">
+  Có vector DB chưa phải là có nền tảng dữ liệu cho AI: vector chỉ là một trong bốn hình dạng. Và Data Platform không chỉ phục vụ BI: ML, LLM, agent đều là contract trên cùng một DP.
+</Callout>

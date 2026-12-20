@@ -1,0 +1,26 @@
+---
+title: "Data Labeling"
+description: "Gán nhãn cho dữ liệu phi cấu trúc (ảnh, văn bản, video) để làm dữ liệu train."
+section: vertex-docs
+order: 17
+---
+
+## Là gì
+
+Data Labeling gắn nhãn lên dataset để model học có giám sát. Một **annotation set** là bộ nhãn gắn lên dữ liệu của một dataset phi cấu trúc, ứng với một loại dữ liệu và mục tiêu, ví dụ phân loại ảnh.
+
+Có hai cách gán:
+
+- Tự gán trong console, ví dụ vẽ khung quanh vật thể cho bài toán nhận diện vật thể.
+- Tạo **DataLabelingJob** để người gán nhãn làm trên dữ liệu chưa có nhãn, kèm file hướng dẫn PDF đặt ở Cloud Storage.
+
+## Input → Output
+
+- **Input**: dataset ảnh, văn bản hoặc video chưa có nhãn.
+- **Output**: dataset có nhãn. Dataset được quản lý tự chia thành tập train, validation, test.
+
+## Nguồn
+
+- [Create an annotation set](https://docs.cloud.google.com/vertex-ai/docs/datasets/create-annotation-set)
+- [Request data labeling](https://cloud.google.com/vertex-ai/docs/datasets/data-labeling-job)
+- [Use managed datasets](https://docs.cloud.google.com/vertex-ai/docs/training/using-managed-datasets)

@@ -1,0 +1,68 @@
+---
+title: "Vì sao cần khung này?"
+description: "Agent đổi trả của TechMart chạy tốt khi demo, rồi sai bảy kiểu khi chạy thật. Không lỗi nào nằm ở model."
+section: dp-for-ai
+order: 2
+topic: dp-for-ai
+part: problem
+prerequisites: [dp-for-ai/what]
+---
+
+## Bài toán thật
+
+TechMart, một chuỗi điện máy giả định, muốn làm **agent chăm sóc khách hàng** xử lý yêu cầu đổi trả. Team AI làm nhanh: đọc thẳng database đơn hàng, tải ảnh và ghi âm về, đưa chính sách đổi trả vào vector DB, viết prompt.
+
+Bản demo chạy tốt. Với 10 yêu cầu đầu tiên chạy thật, các lỗi sau xuất hiện. <Claim level="illustration" source="docs/dp-for-ai/02-problem.md" />
+
+| # | Chuyện xảy ra | Nguyên nhân gốc |
+|---|---|---|
+| 1 | Agent bảo khách "chưa đổi trả lần nào", thật ra đã đổi 4 lần qua hai kênh | Không có **master entity ID** |
+| 2 | `RT-03` và `RT-07` là một yêu cầu gửi hai lần, agent xử lý cả hai | Không có **dedup** |
+| 3 | Agent và dashboard BI nói hai tỷ lệ đổi trả khác nhau | Mỗi bên **tự định nghĩa metric** |
+| 4 | Agent trích chính sách 15 ngày, chính sách đã đổi thành 30 ngày | Vector index **không refresh** |
+| 5 | Nhân viên không có quyền đọc được số điện thoại trong transcript | Embedding **mất ACL và tag PII** |
+| 6 | Lý do "pin chai" do LLM trích với độ tin cậy thấp, agent coi là sự thật | Không có **metadata** về trường do AI sinh |
+| 7 | Model rủi ro tốt khi test, tệ khi chạy thật, không tái lập được | Dataset **không có version**, feature bị **leakage** |
+
+Không lỗi nào nằm ở model hay prompt. Tất cả nằm ở **đường đi của dữ liệu** trước khi tới model.
+
+## Cùng bài toán ngoài đời
+
+<Analogy
+  icon="chef-hat"
+  title="Nhà hàng mà mỗi đầu bếp tự ra chợ"
+  labels={{ real: "Nhà hàng", tech: "Data Platform cho AI" }}
+  mapping={[
+    { real: "Chợ, nhà cung cấp", tech: "Điểm chạm 1 · Nguồn" },
+    { real: "Thủ kho nhận hàng, ghi phiếu nhập", tech: "Ingest → raw zone" },
+    { real: "Sơ chế theo quy trình chuẩn", tech: "Transform có cấu trúc" },
+    { real: "Thợ có tay nghề: lọc cá, nếm và chấm nguyên liệu", tech: "Transform phi cấu trúc (AI processor)" },
+    { real: "Kho nguyên liệu đã sơ chế, xếp theo quy cách", tech: "Data model" },
+    { real: "Nhãn trên hộp và sổ ghi lô", tech: "Metadata, lineage" },
+    { real: "Khay theo món, sổ định lượng, tủ gia vị xếp mùi gần nhau, bảng món hợp món", tech: "Quan hệ, ngữ nghĩa, vector, đồ thị" },
+    { real: "Mỗi món theo order", tech: "Contract ở điểm chạm 3" },
+    { real: "Bếp trưởng đọc sổ để cải tiến khâu sơ chế", tech: "AI for DP" },
+    { real: "Đầu bếp tự ra chợ, nấu luôn", tech: "AI bypass Data Platform" },
+  ]}
+>
+  Khi mỗi đầu bếp tự mua nguyên liệu, cùng một món có hai vị, không hộp nào có nhãn dị ứng, và khi khách đau bụng thì không ai biết lô thịt nào. Nhà hàng chuyên nghiệp bắt mọi nguyên liệu qua kho, sơ chế theo quy trình, dán nhãn, ghi sổ lô. Đầu bếp chỉ nấu từ những gì đã bày sẵn.
+</Analogy>
+
+Chỗ so sánh không khớp: trong bếp, nguyên liệu dùng xong là hết. Dữ liệu thì một bản data model phục vụ cùng lúc nhiều contract mà không mất đi.
+
+## Từ khó khăn tới thiết kế
+
+<Compare
+  columns={["Cách nhà hàng giải quyết", "Quyết định thiết kế"]}
+  rows={[
+    { label: "Mỗi người tự lấy nguyên liệu", values: ["Mọi nguyên liệu phải qua kho", "Mọi dữ liệu qua điểm chạm 2; bypass chỉ cho PoC"] },
+    { label: "Một thứ mang nhiều tên", values: ["Kho dùng một mã chung", "Master entity ID trong data model"] },
+    { label: "Mỗi người nêm một kiểu", values: ["Sổ định lượng chuẩn", "Hình dạng ngữ nghĩa: metric định nghĩa một lần"] },
+    { label: "Nguyên liệu cần tay nghề", values: ["Thợ chuyên ngồi trong khâu sơ chế", "AI processor nằm trong Transform, có version"] },
+    { label: "Không biết nguồn gốc, dị ứng", values: ["Nhãn và sổ lô bắt buộc", "Metadata interfaces song song data interfaces"] },
+    { label: "Thực đơn cũ còn trên bàn", values: ["Đổi công thức thì in lại", "Vector, đồ thị refresh theo lineage"] },
+    { label: "Không tái lập được món cũ", values: ["Ghi lô nguyên liệu từng mẻ", "Dataset có snapshot, version"] },
+  ]}
+/>
+
+Đọc xong bảng này, bạn đã đoán được các thành phần ở trang sau.

@@ -1,0 +1,29 @@
+---
+title: "Agent Search"
+description: "Search và recommendation dựng sẵn trên dữ liệu doanh nghiệp. Tên cũ là Vertex AI Search."
+section: vertex-docs
+order: 9
+---
+
+## Là gì
+
+Agent Search dựng search và recommendation trên các *data store*. Không phải tự viết pipeline embedding hay ranking.
+
+## Input → Output
+
+- **Input**: data store lấy từ website (phải xác minh domain), BigQuery, Cloud Storage, Google Drive, API.
+- **Output**: kết quả tìm kiếm, gợi ý, câu trả lời có trích nguồn.
+
+## Nối với Data Platform
+
+- **L8**: BigQuery, Cloud Storage, website → Agent Search. Vai **AI consumer**.
+
+## Cần biết
+
+- Import từ BigQuery chạy một lần hoặc định kỳ **1, 3 hoặc 5 ngày**. Không realtime.
+- Tài liệu phi cấu trúc qua BigQuery thì bảng chỉ giữ metadata và URI trỏ sang Cloud Storage.
+
+## Nguồn
+
+- [Create data store](https://docs.cloud.google.com/generative-ai-app-builder/docs/create-data-store-es)
+- [Prepare data](https://docs.cloud.google.com/generative-ai-app-builder/docs/prepare-data)

@@ -1,0 +1,104 @@
+---
+title: "[Setup] Lab 0 · Chuẩn bị môi trường lab"
+description: "Tách môi trường lab khỏi cấu hình công ty, bật API, cài thư viện."
+section: labs
+order: 3
+---
+
+## Mục đích
+
+Chuẩn bị một project Google Cloud riêng cho lab: bật API, đăng nhập đúng tài khoản, cài thư viện. `gcloud` trên máy có thể đang trỏ vào project khác, nên môi trường lab phải tách riêng để lệnh tạo và xoá tài nguyên không chạy nhầm project.
+
+## Cách làm
+
+`labs/env.sh` đặt `CLOUDSDK_CONFIG` sang một thư mục riêng. Mọi đăng nhập của lab nằm ở đó, cấu hình cũ không bị đụng tới. File cũng bỏ `GOOGLE_APPLICATION_CREDENTIALS` để thư viện Python không dùng nhầm key service account.
+
+## Console hay terminal
+
+Console, `gcloud`, `bq` và thư viện Python đều gọi vào cùng một bộ API của Google Cloud. Bảng tạo bằng cách nào cũng là một bảng. Chọn theo việc:
+
+| Việc | Nên dùng |
+|---|---|
+| Chạy và sửa SQL, xem schema, xem dữ liệu | Console, BigQuery Studio |
+| Tạo bucket, tải file, tạo data agent | Console để hiểu từng lựa chọn, terminal để làm lại nhanh |
+| Chạy agent và script Python | Terminal |
+| Việc phải lặp lại y hệt, đưa vào git | Terminal hoặc SQL |
+
+**Chạy một file SQL của lab trên console:**
+
+1. Mở BigQuery trong console. Kiểm tra góc trên: đúng Gmail có credit, đúng project lab.
+2. Mở một tab truy vấn mới, dán nội dung file trong `labs/sql`.
+3. File có chữ `__BUCKET__` thì thay bằng tên bucket. Các file đó là `03_load_truth` và `06b_export_docs`.
+4. Xem số byte sẽ quét mà console ước tính, rồi bấm **Run**.
+
+Ở các lab sau, mỗi lệnh `scripts/run_sql.sh sql/<file>.sql` đều thay được bằng cách này.
+
+## Các bước
+
+Mọi lệnh trong bộ lab chạy từ thư mục `labs`.
+
+**1. Nạp biến môi trường.** Chưa có `env.sh` thì chép từ `env.example.sh` rồi điền project ID.
+
+```bash
+cd labs && source env.sh
+```
+
+**2. Đăng nhập bằng Gmail có credit.** Lệnh đầu dành cho `gcloud` và `bq`. Lệnh cuối tạo ADC, thứ mà thư viện Python dùng.
+
+```bash
+gcloud auth login
+gcloud config set project "$PROJECT_ID"
+gcloud auth application-default login
+gcloud auth application-default set-quota-project "$PROJECT_ID"
+```
+
+**3. Kiểm tra trước khi làm gì khác.**
+
+```bash
+lab_check
+```
+
+**4. Bật API.**
+
+```bash
+gcloud services enable bigquery.googleapis.com bigquerystorage.googleapis.com \
+  storage.googleapis.com aiplatform.googleapis.com vectorsearch.googleapis.com \
+  geminidataanalytics.googleapis.com cloudaicompanion.googleapis.com dataplex.googleapis.com \
+  dataform.googleapis.com compute.googleapis.com
+```
+
+**5. Cài thư viện Python.**
+
+```bash
+python3.13 -m venv .venv && source .venv/bin/activate
+pip install -r agents/requirements.txt
+```
+
+## Tự kiểm tra
+
+- `lab_check` in ra Gmail có credit, đúng project lab, và dòng "OK".
+- Mở một terminal **khác**, không chạy `source env.sh`: `gcloud config list` vẫn hiện cấu hình cũ.
+- Trong terminal lab, câu này trả về 1:
+
+```bash
+bq query --use_legacy_sql=false 'SELECT 1 AS ok'
+```
+
+## Dễ sai
+
+- Mỗi terminal mới phải chạy lại `source env.sh` và `source .venv/bin/activate`.
+- `gcloud auth login` và `application-default login` là hai lần đăng nhập khác nhau. Thiếu lần hai thì `bq` chạy được còn agent báo lỗi xác thực.
+- `application-default login` báo `Scope has changed`: ở màn hình xin quyền của Google, ô cho phép xem và quản lý dữ liệu Google Cloud chưa được tích. Chạy lại lệnh và tích đủ các ô.
+
+## Thói quen cuối mỗi buổi
+
+Lệnh này liệt kê tài nguyên lab còn tồn tại. Nó chỉ xem, không xoá.
+
+```bash
+scripts/leftovers.sh
+```
+
+## Nguồn
+
+- [ADK với Gemini trên Google Cloud](https://google.github.io/adk-docs/agents/models/google-gemini/)
+- [Quyền cho BigQuery AI functions](https://docs.cloud.google.com/bigquery/docs/permissions-for-ai-functions)

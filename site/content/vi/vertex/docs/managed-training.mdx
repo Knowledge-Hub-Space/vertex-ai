@@ -1,0 +1,32 @@
+---
+title: "Managed Training"
+description: "Chạy code train của team trên hạ tầng Google, không phải tự quản lý máy. Tên cũ là Vertex AI Training."
+section: vertex-docs
+order: 18
+---
+
+## Là gì
+
+Managed Training chạy code train do team tự viết. Có các cách chạy:
+
+- **Serverless training**: không phải chuẩn bị hạ tầng. Mỗi job tạo một máy ảo (train một node) hoặc nhiều máy ảo (train phân tán), xoá khi job xong, chỉ trả tiền phần đã dùng. Hợp với thử nghiệm và job không cần capacity đảm bảo.
+- **Persistent resource**: chạy serverless job trên tài nguyên giữ sẵn để giảm thời gian khởi động.
+- **Training Clusters**: capacity đặt trước cho job lớn, job chạy ngay không phải xếp hàng.
+
+Code đóng gói bằng container dựng sẵn cho các framework được hỗ trợ, hoặc container tự build khi cần thư viện khác.
+
+## Input → Output
+
+- **Input**: code train, dataset ở Cloud Storage hoặc BigQuery.
+- **Output**: artifact model, có thể tạo thành model trong Model Registry.
+
+## Nối với Data Platform
+
+- **L3**: dataset lấy từ Cloud Storage, BigQuery.
+
+## Nguồn
+
+- [Serverless training overview](https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/training/overview)
+- [Choose a training method](https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/start/training-methods)
+- [Custom containers](https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/training/containers-overview)
+- [Persistent resource](https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/training/persistent-resource-train)

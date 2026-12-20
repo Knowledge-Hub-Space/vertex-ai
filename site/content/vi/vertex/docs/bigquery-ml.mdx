@@ -1,0 +1,30 @@
+---
+title: "BigQuery ML"
+description: "Train và chạy model bằng SQL ngay trong BigQuery. Dịch vụ của Data Platform, không thuộc Vertex."
+section: vertex-docs
+order: 27
+---
+
+## Là gì
+
+BigQuery ML cho DE tạo model bằng `CREATE MODEL` trong SQL:
+
+- **Model chạy trong BigQuery**: linear regression, boosted tree, DNN, K-means, matrix factorization, chuỗi thời gian…
+- **Remote model**: gọi Gemini, Claude, Mistral qua MaaS, hoặc model mở mà BigQuery tự deploy từ Model Garden hay Hugging Face lên Endpoint.
+
+## Nối với Vertex
+
+- **L1**: remote model gọi MaaS, kết quả về bảng.
+- **L4**: model BigQuery ML đăng ký vào Model Registry (`MODEL_REGISTRY` trong `CREATE MODEL` hoặc `ALTER MODEL`) để đánh phiên bản, deploy ra Endpoint.
+
+## Cần biết
+
+- Remote model không đăng ký được vào Model Registry.
+- Remote model qua Endpoint tự quản chỉ hỗ trợ shared public endpoint.
+- Với model mở tự deploy, `endpoint_idle_ttl` tự gỡ Endpoint khi lâu không dùng để ngừng tốn tiền; `DROP MODEL` dọn luôn Endpoint.
+
+## Nguồn
+
+- [Remote model cho LLM (MaaS)](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-create-remote-model)
+- [Remote model cho model mở](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-create-remote-model-open)
+- [Manage BQML models in Agent Platform](https://docs.cloud.google.com/bigquery/docs/managing-models-vertex)

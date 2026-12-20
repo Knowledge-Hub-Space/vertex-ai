@@ -1,0 +1,29 @@
+---
+title: "Gemini Enterprise app"
+description: "Ứng dụng nơi nhân viên tìm, tạo và dùng agent. Sản phẩm riêng của Google, không nằm trong Vertex."
+section: vertex-docs
+order: 26
+---
+
+## Là gì
+
+Gemini Enterprise app là nơi nhân viên tìm, tạo, chia sẻ và chạy agent trong một môi trường bảo mật. Nó nối tới ứng dụng và dữ liệu của doanh nghiệp để câu trả lời dựa trên ngữ cảnh công việc.
+
+- Có agent dựng sẵn, ví dụ Deep Research.
+- Nhân viên tự tạo agent không cần code.
+- Agent build trên Agent Platform (ADK chạy trên Agent Runtime) đăng ký được vào đây.
+
+## Nối với dữ liệu
+
+- **Connector** tới Google Workspace, Microsoft (OneDrive, SharePoint, Outlook), Jira, Confluence, ServiceNow, và cả **BigQuery, Cloud SQL, Cloud Storage**; tự viết được MCP server.
+- Mỗi app phải nối với ít nhất một **data store**. Với nguồn bên thứ ba, mỗi loại thực thể (ví dụ issue, comment của Jira) là một data store riêng.
+
+## Cần biết
+
+- Connector thay đổi trạng thái (preview, GA) thường xuyên; xem release notes trước khi chọn.
+
+## Nguồn
+
+- [What is Gemini Enterprise?](https://docs.cloud.google.com/gemini/enterprise/docs)
+- [About apps and data stores](https://docs.cloud.google.com/gemini/enterprise/docs/apps-data-stores)
+- [Connectors](https://cloud.google.com/gemini-enterprise/connectors)

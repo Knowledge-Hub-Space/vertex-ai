@@ -1,0 +1,30 @@
+---
+title: "Workbench · Colab Enterprise"
+description: "Notebook để khám phá dữ liệu và thử nghiệm model, đọc thẳng bảng BigQuery."
+section: vertex-docs
+order: 16
+---
+
+## Là gì
+
+Nền tảng có hai loại notebook:
+
+- **Colab Enterprise**: notebook được quản lý, làm việc chung dễ. Runtime tự bật khi cần và tự tắt. Mở được ngay từ BigQuery editor, có sẵn câu truy vấn mẫu.
+- **Workbench**: Jupyter chạy trên máy ảo (VM), tuỳ biến được môi trường. Trong JupyterLab duyệt được bảng BigQuery, viết truy vấn, xem kết quả và nạp dữ liệu vào notebook.
+
+Google gợi ý: cần môi trường chung, được quản lý thì chọn Colab Enterprise; cần tuỳ biến sâu thì chọn Workbench.
+
+## Input → Output
+
+- **Input**: bảng BigQuery, file ở Cloud Storage.
+- **Output**: phân tích, feature thử nghiệm, code train đem chạy ở Managed Training hoặc Pipelines.
+
+## Nối với Data Platform
+
+- **L3**: đọc dataset từ BigQuery, Cloud Storage. Colab Enterprise dùng được BigQuery DataFrames mà không phải cài thêm.
+
+## Nguồn
+
+- [Choose a notebook solution](https://docs.cloud.google.com/gemini-enterprise-agent-platform/notebooks/workbench/notebook-solution)
+- [Introduction to Colab Enterprise](https://docs.cloud.google.com/colab/docs/introduction)
+- [BigQuery: notebooks](https://docs.cloud.google.com/bigquery/docs/programmatic-analysis)

@@ -1,0 +1,86 @@
+---
+title: "[Business] Câu hỏi kinh doanh và thiết kế giải pháp"
+description: "Đặt câu hỏi kinh doanh lên tầng mart, xem câu nào bảng trả lời được, câu nào cần các giai đoạn sau. Kèm luồng dữ liệu và lý do chọn thành phần."
+section: labs
+order: 6
+---
+
+## Mục đích
+
+Đây là giai đoạn 2. Tầng mart của Lab 2 là dạng dữ liệu đầu tiên. Trước khi thêm AI hay thêm dạng dữ liệu mới, các câu hỏi kinh doanh thực tế được đặt lên tầng này. Câu nào bảng trả lời được thì dừng ở bảng. Câu nào bảng không trả lời được là mục tiêu cho các giai đoạn sau.
+
+## Chạy câu hỏi trên mart
+
+Mở `sql/02d_business_questions.sql` trong BigQuery Studio rồi bấm **Run**. File có bốn câu.
+
+| Câu hỏi | Kết quả | Bảng trả lời được không |
+|---|---|---|
+| Doanh thu tháng 11 là bao nhiêu | 380,8, 344,7 hay 309,3 triệu đồng, tuỳ cách tính. Định nghĩa chốt ở Lab 2 cho 309.283.256 đồng | Được, khi mọi nơi dùng chung một định nghĩa |
+| Nhà cung cấp và danh mục nào bị trả hàng nhiều | Quần jean của NCC04: giao 125, trả 42, tức 33,6%. Áo thun của NCC07 đứng thứ hai với 13,3% | Được |
+| Vì sao khách trả hàng | 159 trên 220 lần trả ghi lý do `khac` | Không. Lý do thật nằm trong bình luận, là văn bản tự do. Xử lý ở Lab 3 |
+| Khách tìm gì mà không ra | 214 trên 496 lượt tìm ra 0 sản phẩm. Cả 7 câu tìm đều là hoàn cảnh mặc | Không. Hoàn cảnh mặc nằm trong mô tả sản phẩm. Lab 4 tách thành cột, Lab 6 tìm theo nghĩa |
+
+Hai câu cuối là lý do bộ lab cần AI: dữ liệu để trả lời đã có, nhưng nằm ở dạng mà SQL không đọc được.
+
+## Bài toán cho các giai đoạn sau
+
+| Phần | Bài toán | Hiện trạng trong dữ liệu | Lab |
+|---|---|---|---|
+| Nền | Định nghĩa doanh thu | Tháng 11 có ba cách tính, ra 380,8, 344,7 và 309,3 triệu đồng | 2 |
+| Processor | Bình luận thành bảng | 563 bình luận tự do. 159 trên 220 lần trả hàng ghi lý do `khac` | 3 |
+| Processor | Loại vải và hoàn cảnh mặc | Loại vải và hoàn cảnh mặc nằm lẫn trong mô tả của 120 sản phẩm | 4 |
+| Processor | Phiếu nhập kho thành bảng | 12 ảnh scan. Danh mục thiếu giá vốn của 3 sản phẩm | 5 |
+| Dạng dữ liệu | Vector | 214 trên 496 lượt tìm không có kết quả | 6 |
+| Dạng dữ liệu | Graph | "Khách mua món này còn mua gì" cần JOIN bảng mua hàng với chính nó | 7 |
+| Dạng dữ liệu | Semantic layer | Mô tả cột không nói mẫu số của tỷ lệ trả hàng hay cách nối bảng | 8 |
+| Consumer | Hỏi số liệu | Quần jean của NCC04 có tỷ lệ trả 33,6%, toàn bộ là 6,6% | 9 |
+| Consumer | Trợ lý mua sắm | Câu hỏi của khách trộn nhu cầu, gợi ý mua kèm, giá và size | 10 |
+| Operator | Kiểm kê và lineage | Metadata nằm rải ở bucket, `INFORMATION_SCHEMA`, file SQL và lịch sử job, không có chỗ nào gom lại | 11 |
+| Operator | Debug pipeline | Hai job lỗi: sai tên cột, sai định dạng ngày | 11 |
+
+## Luồng dữ liệu
+
+Bấm vào từng ô để xem vai trò của thành phần. Nhãn trên đường nối là bài lab tương ứng.
+
+<Diagram id="shop-labs" />
+
+Nguyên tắc thiết kế:
+
+1. **Một nguồn sự thật.** File vào Cloud Storage, nạp nguyên vẹn vào `shop_raw`, sửa lỗi ở `shop_stg`, rồi thành mô hình sao ở `shop_mart`. Người và agent đọc cùng một định nghĩa doanh thu.
+2. **AI đứng sau mô hình dữ liệu.** Vector, graph và semantic layer đều dựng từ tầng mart. Định nghĩa sai ở mart thì sai ở mọi dạng. Vì vậy Lab 2 đứng trước mọi bài AI.
+3. **Warehouse giữ dữ liệu gốc.** Graph khai báo thẳng trên view. Vector database chỉ nhận văn bản và tự tạo vector. Semantic layer giữ bản gốc trong git.
+4. **Câu hỏi quyết định công cụ.** Cách rẻ và ít vận hành được thử trước.
+
+## Vì sao chọn thành phần này
+
+| Nhu cầu | Chọn | Vì sao |
+|---|---|---|
+| Đọc bình luận mới mỗi ngày | `AI.GENERATE` | Dữ liệu đã ở BigQuery, chỉ thêm một câu SQL |
+| Trích thuộc tính từ mô tả, kiểm soát từng bước | Notebook gọi Gemini | Tự lo load, prompt, gọi model, xử lý kết quả, lưu file và nạp bảng. Khi danh mục rất lớn, bước gọi model đổi sang Batch Inference |
+| Đọc ảnh phiếu nhập | Notebook gọi Gemini | Model đa phương thức nhận ảnh trực tiếp, trả về đúng schema |
+| Tìm theo nghĩa | Agent Retrieval, tự tạo vector | Warehouse chỉ giữ văn bản. Vector database tạo vector, lọc và phục vụ nhiều lượt gọi của agent |
+| Hỏi theo quan hệ | BigQuery Graph | Khai báo trên view có sẵn, không chép dữ liệu, không cần job đồng bộ |
+| Một định nghĩa cho mọi người hỏi | Data agent trong BigQuery | Không thêm hệ thống. Thuật ngữ, câu mẫu và hướng dẫn nằm một chỗ, ứng dụng gọi qua API |
+| Ghép nhiều dạng dữ liệu trong một cuộc trò chuyện | ADK | Agent chọn tool theo câu hỏi, mỗi tool đọc một dạng dữ liệu |
+| Tìm bảng theo nghĩa | Knowledge Catalog qua MCP | Danh mục metadata có sẵn, agent gọi qua MCP mà không cần viết client |
+| Kiểm kê, lineage, debug job | ADK, `INFORMATION_SCHEMA`, manifest pipeline | Log job và schema đã có sẵn trong BigQuery. Manifest thay cho DAG vì bộ lab chạy tay |
+
+## Phụ thuộc và chi phí
+
+| Lab | Cần có trước | Tính tiền theo giờ |
+|---|---|---|
+| 1, 2 | 0 | Không |
+| 3 | 2 | Không |
+| 4, 5 | 2 | Runtime notebook |
+| 6 | 4 | Chưa rõ, xem giá của Agent Retrieval |
+| 7 | 2 | Không |
+| 8 | 3, 7 | Không |
+| 9 | 8 | Không |
+| 10 | 6, 7 | Không |
+| 11 | 2 | Không |
+
+Bài nào dùng notebook thì runtime tính theo giờ khi đang chạy. Xoá runtime ngay khi xong.
+
+<Callout variant="note" title="Số liệu trong phần Tự kiểm tra">
+Mọi lab đã chạy trên một project Google Cloud thật, và số trong phần Tự kiểm tra lấy từ lần chạy đó. Các bước gọi AI có thể lệch vài dòng giữa các lần chạy, vì model không chắc trả về giống hệt nhau.
+</Callout>

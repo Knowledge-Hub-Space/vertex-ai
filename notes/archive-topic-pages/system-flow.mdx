@@ -1,0 +1,87 @@
+---
+title: "Các thành phần và mối liên hệ"
+description: "Mỗi thành phần nhận gì, làm gì, trả ra gì và không làm gì. Bốn hình dạng dữ liệu, metadata, và contract."
+section: dp-for-ai
+order: 3
+topic: dp-for-ai
+part: system-flow
+prerequisites: [dp-for-ai/problem]
+---
+
+## Toàn cảnh
+
+Bấm vào một ô để đọc vai trò. Ô **Data interfaces** mở ra sơ đồ bốn hình dạng.
+
+<Diagram id="dp-for-ai-system" />
+
+## Thành phần, input, output
+
+| Thành phần | Input | Làm gì | Output | Không làm gì |
+|---|---|---|---|---|
+| **Nguồn** | – | Hệ thống nghiệp vụ tạo dữ liệu | Raw có cấu trúc và phi cấu trúc | Không phải chỗ AI đọc ở production |
+| **Ingest** | Raw từ nguồn | Batch, CDC, stream | Raw zone bất biến + metadata lúc ingest | Không sửa, không lọc dữ liệu |
+| **Transform có cấu trúc** | Raw có cấu trúc | Làm sạch, dedup, ghép bảng, master entity ID, che PII | Data model + metadata + lineage | Không định nghĩa metric riêng cho từng báo cáo |
+| **Transform phi cấu trúc** | Raw phi cấu trúc | OCR, speech-to-text, LLM trích trường, embedding | Data model + metadata + lineage, kèm **AI lineage** và độ tin cậy | Không ra quyết định nghiệp vụ |
+| **Data interfaces** | Data model + metadata | Mở dữ liệu theo từng hình dạng | Quan hệ, ngữ nghĩa, vector, đồ thị | Không tạo dữ liệu mới |
+| **Metadata interfaces** | Metadata + lineage | Mở catalog, định nghĩa, mô tả, lineage | Catalog, schema dictionary, tag PII, chỉ số chất lượng | Không chứa dữ liệu nghiệp vụ |
+| **Contracts** | Cả hai lớp interfaces | Ghép hình dạng + metadata theo một SLA | Dashboard, model, prediction, câu trả lời | Không đọc thẳng nguồn, không transform lại |
+
+Ba ý rút ra:
+
+1. **Transform có hai nhánh nhưng ra chung ba đầu ra.** SQL hay AI đều đổ về cùng data model, metadata, lineage. Dữ liệu phi cấu trúc không thành hệ thống riêng.
+2. **Metadata và lineage ngang hàng với data model.** Chúng có lớp serving riêng.
+3. **Contract mỏng, platform dày.** Công sức nằm ở Transform và Serving. Contract chủ yếu là ghép.
+
+## Bốn hình dạng dữ liệu
+
+Cùng một data model được nhìn dưới bốn hình dạng. Chúng **sinh ra nhau**: quan hệ là gốc, ngữ nghĩa định nghĩa trên quan hệ, vector và đồ thị sinh từ quan hệ cộng kết quả AI trích xuất.
+
+<Diagram id="dp-for-ai-shapes" interaction="inspect" />
+
+| Hình dạng | Dạng hiện thực thường gặp | Câu hỏi phù hợp |
+|---|---|---|
+| **Quan hệ** | Bảng modeling theo một DW design pattern | "Đơn ORD-110 mua ngày nào?" |
+| **Ngữ nghĩa** | Bảng thiết kế theo nghĩa, dataset ngữ nghĩa, YAML định nghĩa metric | "Tỷ lệ đổi trả tháng này?" |
+| **Vector** | Embedding trong vector database | "Đoạn chính sách nào nói về lỗi pin?" |
+| **Đồ thị** | Graph database | "Khách nào dùng chung địa chỉ?" |
+
+Vì sinh ra nhau, các hình dạng phải **dùng chung master entity ID**. Nếu không, agent tìm được đoạn ghi âm nhưng không biết là của khách nào.
+
+<Expandable title="Feature và dataset nằm ở hình dạng nào?">
+  Không cần hình dạng thứ năm. **Feature** là hình dạng quan hệ cộng trục thời gian (point-in-time) và yêu cầu truy cập độ trễ thấp. **Dataset để train** là một snapshot có version của một hay nhiều hình dạng. Cả hai được khai báo trong metadata.
+</Expandable>
+
+## Metadata cho từng hình dạng
+
+| Hình dạng | Metadata đặc thù |
+|---|---|
+| Quan hệ | Schema, khoá, grain, owner, độ tươi |
+| Ngữ nghĩa | Định nghĩa metric, dimension, quy tắc nghiệp vụ |
+| Vector | Model embedding và version, cách chunk, tài liệu gốc, ACL |
+| Đồ thị | Ontology, quy tắc entity resolution |
+| **Chung** | Lineage, version, tag PII, chỉ số chất lượng, trường nào do AI sinh |
+
+## Contract ở điểm chạm 3
+
+**Contract = các hình dạng dùng + metadata dùng + SLA (độ tươi, độ trễ, quyền truy cập) → kết quả.**
+
+<Compare
+  columns={["Quan hệ", "Ngữ nghĩa", "Vector", "Đồ thị"]}
+  rows={[
+    { label: "BI", values: [true, true, false, false], note: "metadata: định nghĩa metric" },
+    { label: "DS / mining", values: [true, true, false, true], note: "metadata: schema, lineage" },
+    { label: "ML", values: [true, false, false, false], note: "metadata: version, point-in-time" },
+    { label: "LLM / agent", values: [true, true, true, true], note: "metadata: catalog, ACL, độ tin cậy" },
+    { label: "AI for DP", values: [true, false, false, false], note: "metadata: toàn bộ; kết quả quay vào DP" },
+  ]}
+/>
+
+LLM/agent dùng nhiều hình dạng nhất, AI for DP dựa vào metadata nhiều nhất. Vì vậy **metadata interfaces quyết định chất lượng của cả hai contract AI**.
+
+## Ba loại lineage
+
+| Loại | Theo dõi ở đâu | Trả lời câu hỏi |
+|---|---|---|
+| Data lineage | Ingest → Transform → Serving | Cột này từ đâu ra? |
+| AI lineage | Transform phi cấu trúc, dataset → model | Model, prompt nào sinh trường này? Model train trên dataset nào? |
+| Consumption lineage | Serving → Contract | Ai đang dùng, đổi thì ai bị ảnh hưởng? |

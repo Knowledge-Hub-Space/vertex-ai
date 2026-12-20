@@ -1,0 +1,116 @@
+---
+title: "[AI Processor] Lab 4 · Trích thuộc tính sản phẩm bằng notebook gọi Gemini"
+description: "Cùng mục đích với Lab 3, làm theo cách thứ hai: một notebook đi qua sáu bước load, prompt, gọi model, xử lý kết quả, lưu file và nạp vào BigQuery."
+section: labs
+order: 8
+---
+
+## Mục đích
+
+Lab 3 và Lab 4 cùng một mục đích: dùng AI processor biến văn bản tự do thành cột dữ liệu. Hai lab chỉ khác cách làm.
+
+| | Lab 3 | Lab 4 |
+|---|---|---|
+| Dữ liệu | Bình luận của khách | Mô tả sản phẩm |
+| Cách làm | Hàm `AI.GENERATE` trong câu SQL | Notebook Python gọi Gemini qua SDK |
+| Ai lo các bước | BigQuery lo việc gọi model và trả kết quả về cột | Code tự lo từng bước, từ đọc dữ liệu tới ghi bảng |
+| Hợp khi | Dữ liệu đã ở BigQuery và nền tảng có sẵn hàm AI trong SQL | Cần kiểm soát từng bước, hoặc nền tảng không có hàm AI trong SQL, ví dụ công cụ open source hay model tự host |
+
+Lab này đọc mô tả của 120 sản phẩm để lấy hai thuộc tính: **loại vải** và **hoàn cảnh mặc**. Hoàn cảnh mặc là nơi hoặc việc khách định mặc món đồ, ví dụ đi biển, đi tiệc, đi làm hay ra ngoài khi trời lạnh.
+
+## Vì sao cần
+
+Khách hay gõ hoàn cảnh mặc vào ô tìm kiếm, ít khi gõ tên món hàng. Trong `web_events`, 214 trên 496 lượt tìm không ra sản phẩm nào. Cả 7 câu tìm gây ra số đó đều là hoàn cảnh mặc: "áo ấm đi Đà Lạt", "đồ đi biển", "váy dự tiệc cưới"…
+
+Cửa hàng có bán đồ cho những hoàn cảnh này. Chỉ là thông tin đó nằm trong đoạn mô tả, nên ô tìm kiếm không thấy. Mô tả lại do nhiều nhà cung cấp viết, mỗi nơi một kiểu, nên không lọc hay đếm được theo vải hoặc hoàn cảnh mặc.
+
+## Kết quả cần có
+
+Bảng `shop_ai.product_attribute`, mỗi sản phẩm một dòng:
+
+| Cột | Nghĩa | Ví dụ |
+|---|---|---|
+| product_id | Mã sản phẩm, có sẵn | P001 |
+| chat_lieu | Vải gì, AI đọc từ mô tả | bông nhân tạo |
+| dip_dung | Hoàn cảnh mặc, AI chọn một trong 7 nhãn bên dưới | giu_am |
+| model, prompt_version, processed_at | Model nào, prompt nào, lúc nào sinh ra dòng này | gemini-3.5-flash-lite, v1 |
+
+Ví dụ trên lấy từ mô tả của P001: "Mũ tháo rời, túi trong lót nỉ, hợp vùng cao. Vải bông nhân tạo. Màu trắng."
+
+| Nhãn | Nghĩa |
+|---|---|
+| giu_am | Mặc khi trời lạnh |
+| di_bien | Đi biển, du lịch hè |
+| tiec | Đi tiệc, sự kiện |
+| cong_so | Đi làm |
+| o_nha | Mặc ở nhà, đi ngủ |
+| the_thao | Tập thể thao |
+| hang_ngay | Mặc hằng ngày, không thuộc nhãn nào ở trên |
+
+Nhãn viết không dấu để dùng làm giá trị trong SQL cho dễ.
+
+**Ai dùng bảng này:**
+- Website thêm bộ lọc theo loại vải và hoàn cảnh mặc.
+- Lab 6 thêm hoàn cảnh mặc vào đoạn văn để tạo vector. Nhờ vậy câu "áo ấm đi Đà Lạt" tìm ra áo phao, áo len.
+- Bộ phận mua hàng đếm được số mẫu theo hoàn cảnh mặc, ví dụ có bao nhiêu mẫu cho trời lạnh trước khi vào mùa.
+
+## Sáu bước của một AI processor
+
+Khi tự viết code để AI làm giàu dữ liệu, luồng thường gồm sáu bước. Notebook của lab có đúng sáu mục theo thứ tự này.
+
+| Bước | Việc | Vì sao cần | Ở lab này |
+|---|---|---|---|
+| 1. Load dữ liệu | Đọc đúng các cột model cần, từ tầng đã làm sạch | Gửi ít token hơn, và model không phải đọc rác như mã HTML | Mã, tên, mô tả từ `shop_stg.stg_products` |
+| 2. Prompt | Câu lệnh cho model và schema đầu ra | Nhãn cố định thì kết quả dùng được như một cột | Prompt nêu nghĩa 7 nhãn. Schema `Attribute` chỉ nhận 7 nhãn đó |
+| 3. AI model | Gọi model cho từng bản ghi, thử lại khi lỗi | Một lời gọi lỗi không làm hỏng cả lượt chạy | `gemini-3.5-flash-lite`, `temperature=0`, 8 lời gọi song song |
+| 4. Xử lý kết quả | Kiểm tra, chuẩn hoá, tách dòng lỗi | Đúng schema chưa chắc đúng dữ liệu | `product_id` trả về phải khớp. "vải lụa" và "lụa" thành một giá trị |
+| 5. Lưu file | Ghi kết quả ra Cloud Storage | Bảng hỏng thì nạp lại từ file, không phải gọi model và trả tiền lần nữa | JSONL trong `ai/product_attribute/run_date=<ngày>/` |
+| 6. Load vào warehouse | Load job từ file vào bảng | Ghi đè, nên chạy lại không nhân đôi | `shop_ai.product_attribute` |
+
+Đây cũng là luồng mà `AI.GENERATE` ở Lab 3 làm hộ bên trong BigQuery, trừ bước 5.
+
+**Khi danh mục có hàng trăm nghìn sản phẩm**, gọi từng lời một sẽ chậm và dễ chạm giới hạn số lời gọi. Lúc đó bước 3 đổi sang [Batch Inference](/vi/vertex/docs/batch-inference): gửi cả file yêu cầu một lần, kết quả được ghi ra Cloud Storage. Các bước còn lại giữ nguyên.
+
+## Các bước
+
+**1. Tải đáp án lên bucket.** Mở bucket trong Cloud Storage, tạo thư mục `truth` nếu chưa có, rồi tải `labs/data/truth/product_truth.csv` vào đó. Đáp án do người gán, chỉ dùng để chấm, không đưa vào prompt.
+
+**2. Tải notebook lên BigQuery Studio**, như Lab 1 bước 4. File là `labs/notebooks/04_product_attributes.ipynb`, region `us-central1`.
+
+**3. Chạy mục 0 tới mục 2.** Ô cấu hình phải in đúng project lab. Mục 2 in prompt đầy đủ của P001: đọc để biết model nhận được gì.
+
+**4. Chạy mục 3 và mục 4.** Mục 3 gọi model 120 lần. Mục 4 in số dòng đạt và số dòng lỗi, kèm 5 dòng lỗi đầu tiên nếu có.
+
+**5. Chạy mục 5.** Mở thư mục `ai/product_attribute/` trong bucket, bấm vào file để xem vài dòng.
+
+**6. Chạy mục 6 và mục 7.** Mục 6 nạp kết quả vào `shop_ai.product_attribute`. Mục 7 nạp đáp án vào `shop_ai.product_truth`.
+
+**7. Chấm điểm.** Mở `sql/04_attribute_check.sql` trong BigQuery Studio rồi bấm **Run**. File có ba câu.
+
+**8. Xoá runtime** trong Colab Enterprise, mục Runtimes, như cuối Lab 1. Notebook vẫn còn.
+
+## Tự kiểm tra
+
+- Notebook báo 120 dòng đạt, 0 dòng lỗi. Bảng `product_attribute` có 120 dòng.
+- Câu 1: lần chạy thử được 117 trên 120 sản phẩm đúng chất liệu và 118 trên 120 đúng hoàn cảnh mặc. Model không chắc trả về giống hệt nhau mỗi lần, nên số có thể lệch vài dòng.
+- Câu 2: chất liệu được so khớp từng chữ, nên dòng lệch thường là cách viết, ví dụ "denim" với "denim co giãn". Đọc từng dòng trước khi kết luận AI đọc sai.
+- Câu 3: đáp án có 30 sản phẩm `giu_am`. Áo hoodie dễ bị xếp vào `hang_ngay`. Lab 6 cần đúng nhóm này để trả lời "áo ấm đi Đà Lạt".
+- Mỗi dòng trong file JSONL có `model` và `prompt_version`.
+
+## Dễ sai
+
+- Bỏ bước xử lý kết quả. "vải lụa" và "lụa" thành hai giá trị, đếm theo chất liệu sẽ sai.
+- Không đưa `product_id` vào đầu ra. Khi model trả lời nhầm sang sản phẩm khác, không có cách phát hiện.
+- Nạp thẳng từ bộ nhớ vào bảng, bỏ qua file. Bảng hỏng thì phải gọi model lại từ đầu.
+- Sửa prompt mà không đổi `PROMPT_VERSION`. Không còn biết dòng nào sinh từ prompt nào.
+
+## Chi phí
+
+Trả theo token cho 120 lời gọi ngắn. Runtime của notebook tính theo giờ, xoá khi xong.
+
+## Nguồn
+
+- [Google Gen AI SDK cho Python](https://googleapis.github.io/python-genai/)
+- [Schema đầu ra cho Gemini](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/control-generated-output)
+- [Nạp JSON từ Cloud Storage vào BigQuery](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-json)
+- [Batch Inference cho Gemini](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/batch-prediction-gemini)

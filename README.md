@@ -1,6 +1,6 @@
 # Vertex AI trong Data Platform
 
-Repo tìm hiểu Vertex AI trong một bức tranh tổng thể **Data Platform + AI**: dữ liệu đi từ nguồn, qua Data Platform, tới các bài toán AI như thế nào, và Vertex AI đứng ở đâu trong bức tranh đó. Phần lý thuyết là hai cuốn sổ trên web, phần thực hành là 13 bài lab chạy trên Google Cloud.
+Repo tìm hiểu Vertex AI trong một bức tranh tổng thể **Data Platform + AI**: dữ liệu đi từ nguồn, qua Data Platform, tới các bài toán AI như thế nào, và Vertex AI đứng ở đâu trong bức tranh đó. Phần lý thuyết là hai cuốn sổ trên web, phần thực hành là bộ lab chạy trên Google Cloud.
 
 Đọc trên web: <https://knowledge-hub-space.github.io/vertex-ai/>
 
@@ -50,6 +50,7 @@ Bộ lab dựng một Data Platform cho bán lẻ thời trang đa kênh trên G
 | [6](https://knowledge-hub-space.github.io/vertex-ai/vi/labs/lab-06/) | [Serving] Đưa văn bản sản phẩm từ warehouse vào vector database |
 | [7](https://knowledge-hub-space.github.io/vertex-ai/vi/labs/lab-07/) | [Serving] Khai báo graph trên bảng warehouse |
 | [8](https://knowledge-hub-space.github.io/vertex-ai/vi/labs/lab-08/) | [Serving] Dựng semantic layer cho data agent |
+| [8b](https://knowledge-hub-space.github.io/vertex-ai/vi/labs/lab-08b/) | [Serving] Feature store cho model ML |
 | [9](https://knowledge-hub-space.github.io/vertex-ai/vi/labs/lab-09/) | [AI Consumer] Hỏi số liệu qua data agent trên BigQuery Studio và API |
 | [10](https://knowledge-hub-space.github.io/vertex-ai/vi/labs/lab-10/) | [AI Consumer] Trợ lý mua sắm dùng vector, graph và bảng |
 | [11](https://knowledge-hub-space.github.io/vertex-ai/vi/labs/lab-11/) | [AI Operator] Vận hành Data Platform qua lớp metadata |

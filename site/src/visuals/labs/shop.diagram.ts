@@ -8,7 +8,7 @@ export const shopLabs = defineDiagram({
   id: "shop-labs",
   title: "Bốn dạng dữ liệu, ba vai AI, một nền dữ liệu",
   description:
-    "Nền dữ liệu bên trái. AI processor thêm cột vào bảng. Từ warehouse dựng ra vector, graph và semantic layer cho AI consumer. AI operator đọc metadata để trông coi hệ thống.",
+    "Nền dữ liệu bên trái. AI processor thêm cột vào bảng. Từ warehouse dựng ra vector, graph và semantic layer cho AI consumer, và feature cho model ML. AI operator đọc metadata để trông coi hệ thống.",
   layout: { mode: "grid" },
   groups: [
     { id: "dp", label: "Nền dữ liệu" },
@@ -40,11 +40,15 @@ export const shopLabs = defineDiagram({
       explanation: "Lab 7. Khách, sản phẩm, nhà cung cấp khai báo thành graph trên view của mart. Không chép dữ liệu." },
     { id: "semantic", kind: "concept", label: "Semantic layer", sublabel: "data agent", group: "shape", pos: n(4.1, 3.9),
       explanation: "Lab 8. Định nghĩa chỉ số, thuật ngữ, quan hệ bảng và câu truy vấn mẫu, gắn vào data agent. Bản gốc nằm trong git." },
+    { id: "feature", docs: "vertex/docs/feature-store", kind: "storage", label: "Bảng feature", sublabel: "BigQuery · Feature Store", group: "shape", pos: n(4.1, 5.1),
+      explanation: "Lab 8b. Bảng feature của khách theo ngày trong BigQuery là offline store để train. Feature Store đồng bộ giá trị mới nhất sang Bigtable cho model gọi realtime." },
 
     { id: "assistant", docs: "vertex/docs/adk", kind: "compute", label: "Trợ lý mua sắm", sublabel: "ADK", group: "cons", pos: n(5.5, 1.8), emphasis: true,
       explanation: "Lab 10. Tìm theo nghĩa trên vector, gợi ý mua kèm trên graph, tra giá và tồn kho ở bảng." },
     { id: "ask", kind: "actor", label: "Hỏi số liệu", sublabel: "BigQuery Studio · API", group: "cons", pos: n(5.5, 3.9),
       explanation: "Lab 9. Người phân tích và ứng dụng cùng hỏi qua data agent, nên dùng chung một định nghĩa." },
+    { id: "model", kind: "actor", label: "Model ML", sublabel: "train · dự đoán", group: "cons", pos: n(5.5, 5.1),
+      explanation: "Train trên lịch sử feature lấy đúng thời điểm, dự đoán trên giá trị mới nhất ở online store. Lab dừng ở chỗ đưa feature ra, không train model." },
 
     { id: "meta", kind: "storage", label: "Metadata", sublabel: "Knowledge Catalog · INFORMATION_SCHEMA", group: "ops", pos: n(0, 5.3),
       explanation: "Mô tả bảng, schema, lịch sử job, file SQL, manifest pipeline và runbook. Agent vận hành tìm bảng qua catalog và đọc chi tiết qua INFORMATION_SCHEMA." },
@@ -65,6 +69,8 @@ export const shopLabs = defineDiagram({
     { from: "ai", to: "vector", variant: "data", label: "Lab 6" },
     { from: "mart", to: "graph", variant: "data", label: "Lab 7" },
     { from: "mart", to: "semantic", variant: "data", label: "Lab 8" },
+    { from: "mart", to: "feature", variant: "data", label: "Lab 8b" },
+    { from: "feature", to: "model", variant: "dashed" },
     { from: "vector", to: "assistant", variant: "data", label: "Lab 10" },
     { from: "graph", to: "assistant", variant: "data" },
     { from: "graph", to: "semantic", variant: "data" },

@@ -2,7 +2,7 @@
 title: "[Teardown] Lab 12 · Dọn dẹp và nhìn lại"
 description: "Xoá mọi tài nguyên của bộ lab, kiểm tra hoá đơn, nhìn lại bốn dạng dữ liệu và ba vai của AI."
 section: labs
-order: 16
+order: 17
 ---
 
 ## Mục đích
@@ -29,8 +29,9 @@ lab_check && scripts/leftovers.sh
 | Runtime của notebook | Lab 1, 4, 5, 6 | Có, theo giờ |
 | Collection `products` trong Agent Retrieval | Lab 6 | Xem giá của Agent Retrieval |
 | Data agent `shop-analyst` | Lab 8 | Không |
+| Online store `shop_online`, feature group `shop_customer` | Lab 8b | Online store có, theo node-giờ |
 | Notebook đã tải lên BigQuery Studio | Lab 1, 4, 5, 6 | Không |
-| Năm dataset `shop_raw`, `shop_stg`, `shop_mart`, `shop_ai`, `shop_graph` | Lab 1 tới 7 | Có, theo dung lượng lưu trữ |
+| Sáu dataset `shop_raw`, `shop_stg`, `shop_mart`, `shop_ai`, `shop_graph`, `shop_feature` | Lab 1 tới 8b | Có, theo dung lượng lưu trữ |
 | Bucket `<project ID>-shop` | Lab 1 | Có, theo dung lượng lưu trữ |
 
 **2. Xoá runtime notebook còn sót** trong Colab Enterprise, mục Runtimes, như cuối Lab 1.
@@ -39,16 +40,22 @@ lab_check && scripts/leftovers.sh
 
 **4. Xoá data agent `shop-analyst` của Lab 8** ở trang Agents của BigQuery. Trước khi xoá, so lại `labs/semantic` với những gì đã sửa trên console, để bản trong git không thiếu thay đổi nào.
 
-**5. Xoá các notebook** trong BigQuery Studio. Ở Explorer, mở mục **Notebooks**, bấm menu cạnh từng notebook rồi chọn **Delete**. File gốc vẫn còn trong `labs/notebooks`.
-
-**6. Xoá dataset và bucket.** Dữ liệu gốc vẫn còn ở `labs/data`. Graph của Lab 7 nằm trong `shop_graph` nên bị xoá cùng dataset.
+**5. Xoá Feature Store của Lab 8b** nếu cuối Lab 8b chưa xoá:
 
 ```bash
-for d in shop_raw shop_stg shop_mart shop_ai shop_graph; do bq rm -r -f --dataset "$PROJECT_ID:$d"; done
+python scripts/feature_store.py cleanup
+```
+
+**6. Xoá các notebook** trong BigQuery Studio. Ở Explorer, mở mục **Notebooks**, bấm menu cạnh từng notebook rồi chọn **Delete**. File gốc vẫn còn trong `labs/notebooks`.
+
+**7. Xoá dataset và bucket.** Dữ liệu gốc vẫn còn ở `labs/data`. Graph của Lab 7 nằm trong `shop_graph` nên bị xoá cùng dataset.
+
+```bash
+for d in shop_raw shop_stg shop_mart shop_ai shop_graph shop_feature; do bq rm -r -f --dataset "$PROJECT_ID:$d"; done
 gcloud storage rm --recursive "gs://$BUCKET"
 ```
 
-**7. Chạy lại bước 1.** Mọi mục phải trống.
+**8. Chạy lại bước 1.** Mọi mục phải trống.
 
 ## Tắt cả project
 
@@ -64,7 +71,7 @@ Sau một, hai ngày, mở Billing, Reports, nhóm theo SKU. Dữ liệu chi ph�
 
 | Dạng | Trả lời câu hỏi | Dựng ở | Nằm ở | Consumer |
 |---|---|---|---|---|
-| Bảng | Con số chính xác, giá, tồn kho | Lab 1 tới 5 | BigQuery | Lab 9, 10, 11 |
+| Bảng | Con số chính xác, giá, tồn kho | Lab 1 tới 5 | BigQuery | Lab 9, 10, 11. Bảng feature của Lab 8b cho model ML |
 | Vector | Gần nghĩa với điều khách tả | Lab 6 | Agent Retrieval, đồng bộ từ BigQuery | Lab 10 |
 | Graph | Liên quan với nhau qua quan hệ nào | Lab 7 | BigQuery, khai báo trên view | Lab 9, 10 |
 | Semantic layer | Con số nghĩa là gì, tính thế nào | Lab 8 | Data agent, bản gốc trong git | Lab 9 |

@@ -1,0 +1,190 @@
+---
+title: "[Serving] Lab 8b · Feature store cho model ML"
+description: "Dựng bảng feature của khách theo ngày trong BigQuery, lấy feature đúng thời điểm để train, rồi đăng ký với Feature Store và đồng bộ giá trị mới nhất sang online store."
+section: labs
+order: 13
+---
+
+## Mục đích
+
+Lab 6, 7, 8 đưa dữ liệu ra cho agent và LLM. Lab này đưa dữ liệu ra cho **model ML**, dưới dạng **bảng feature**. Đây không phải dạng dữ liệu mới: vẫn là dạng bảng, chỉ khác ở cách model ML dùng nó.
+
+Feature là đặc trưng của một thực thể tại một thời điểm, dùng làm đầu vào cho model khi train và khi dự đoán. Ví dụ: số đơn của khách C0093 trong 30 ngày tính tới hết ngày 30/11.
+
+Lab trả lời bốn câu hỏi:
+
+1. Data Platform lưu feature ở đâu, trông thế nào.
+2. Lấy feature để train thế nào cho đúng thời điểm.
+3. Lấy sai thời điểm thì sao.
+4. Model gọi realtime đọc feature ở đâu, và giá trị đó mới tới lúc nào.
+
+Lab không train model. Bài toán mẫu là đoán khách có mua lại trong 30 ngày tới không, chỉ dùng để có bảng nhãn.
+
+## Feature khác metric và hồ sơ khách
+
+| | Metric | Hồ sơ khách | Feature |
+|---|---|---|---|
+| Đơn vị | Gộp theo chiều: doanh thu theo tháng, theo kênh | Một khách | Một khách tại một thời điểm |
+| Ví dụ | Doanh thu tháng 11 | Hạng thành viên, tổng chi tiêu hiện tại | Số đơn 30 ngày của C0093 tính tới hết 30/11 |
+| Ai đọc | Người, agent, qua semantic layer | Người: CSKH, marketing | Model ML |
+
+Bảng feature là dạng bảng, có thêm **trục thời gian**. Mỗi khách có nhiều dòng, mỗi ngày một dòng. Đọc lại một ngày cũ thì thấy đúng những gì model thấy được vào ngày đó.
+
+## Feature Store gồm ba phần
+
+| Phần | Giữ gì | Dùng khi | Trên Google Cloud |
+|---|---|---|---|
+| Offline store | Toàn bộ lịch sử feature | Train model, chấm điểm hàng loạt | Bảng BigQuery `shop_feature.customer_features`. Feature Store không có kho offline riêng |
+| Registry | Khai báo: bảng nguồn, cột entity, các feature | Khi tạo feature view | Feature group `shop_customer` |
+| Online store | Giá trị mới nhất của mỗi khách | Model dự đoán khi có request | Online store `shop_online`, kiểu Bigtable, chứa feature view `customer_latest` |
+
+**Feature Store không tính feature.** Bảng feature do DE dựng bằng SQL từ `fct_order_item`, như mọi bảng mart. Logic tính chỉ viết một lần, nằm trong BigQuery.
+
+- Train: đọc thẳng từ BigQuery bằng `ML.ENTITY_FEATURES_AT_TIME`, lấy giá trị đúng thời điểm của từng dòng nhãn.
+- Dự đoán realtime: feature view đồng bộ giá trị mới nhất của mỗi khách từ BigQuery sang Bigtable. Model đọc theo mã khách.
+
+Online store được chép từ offline store, nên lúc train và lúc dự đoán dùng cùng một định nghĩa.
+
+## Luồng dữ liệu
+
+| Bước | Dạng dữ liệu | Nằm ở đâu | Làm bằng |
+|---|---|---|---|
+| 1 | Feature của khách theo ngày | BigQuery, dataset `shop_feature` | `sql/08b_features.sql` |
+| 2 | Bảng train: nhãn và feature đúng thời điểm | BigQuery, `shop_feature.train_set` | `ML.ENTITY_FEATURES_AT_TIME` |
+| 3 | Khai báo bảng nguồn và feature | Feature group `shop_customer` | Console |
+| 4 | Giá trị mới nhất của mỗi khách | Online store `shop_online` | Console, rồi `scripts/feature_store.py` |
+| 5 | Feature của một khách khi có request | Kết quả trả về cho model | `fetchFeatureValues` |
+
+Bảng `customer_features` có một dòng cho mỗi khách, mỗi ngày từ 01/07 tới 14/12:
+
+| Cột | Ý nghĩa |
+|---|---|
+| `entity_id` | Mã khách. Feature Store và các hàm `ML.*_FEATURES_AT_TIME` tìm cột tên này |
+| `feature_timestamp` | Giá trị có hiệu lực từ 0 giờ ngày hôm sau, giờ Việt Nam. Feature group cần cột tên này |
+| `so_don_30_ngay`, `chi_tieu_30_ngay` | Số đơn không huỷ và doanh thu thuần trong 30 ngày |
+| `so_ngay_tu_lan_mua_cuoi` | Số ngày từ đơn gần nhất |
+| `tong_so_don` | Tổng số đơn từ trước tới ngày đó |
+
+## Chi phí
+
+Bước 1 và 2 chỉ chạy truy vấn BigQuery trên vài chục nghìn dòng.
+
+Bước 3 tới 6 dùng **online store kiểu Bigtable**. Online store tính tiền theo node-giờ, kể cả khi không ai đọc. Giá xem ở mục Feature Store của [bảng giá Vertex AI](https://cloud.google.com/vertex-ai/pricing). Làm bước 3 tới 6 liền trong một buổi, xong chạy `cleanup` ngay.
+
+## Các bước
+
+Chạy `source env.sh` và `lab_check` trước khi bắt đầu.
+
+**1. Dựng bảng feature.** Mở BigQuery Studio, chạy `sql/08b_features.sql`. Câu cuối in số dòng, số khách, khoảng thời gian và số dòng trùng.
+
+Đọc câu `CREATE TABLE`: dòng của ngày D chỉ dùng các đơn đặt tới hết ngày D.
+
+**2. Lấy feature để train.** Chạy lần lượt từng câu trong `sql/08b_point_in_time.sql`:
+
+| Câu | Việc |
+|---|---|
+| 1 | Lịch sử feature của C0093 qua các ngày |
+| 2a | Bảng nhãn ở ba mốc 01/09, 01/10, 01/11 |
+| 2b | `ML.ENTITY_FEATURES_AT_TIME` gắn feature tại đúng mốc của từng dòng nhãn |
+| 3 | Gắn feature của ngày 14/12 cho mọi mẫu, so với câu 2b |
+| 4 | `ML.FEATURES_AT_TIME`: một mốc chung cho mọi khách, như khi chấm điểm hàng loạt |
+
+**3. Đăng ký feature group.** Trên console, mở trang Feature Store, thẻ Feature groups, bấm Create:
+
+| Ô | Giá trị |
+|---|---|
+| Name | `shop_customer` |
+| Region | `us-central1` |
+| BigQuery path | `PROJECT_ID.shop_feature.customer_features` |
+| Entity ID columns | `entity_id` |
+| Features | Thêm mọi cột |
+
+Mở feature group vừa tạo: có bốn feature, `feature_timestamp` không nằm trong số đó. Feature group chỉ ghi lại bảng nào, cột nào. Dữ liệu vẫn nằm ở BigQuery.
+
+**4. Tạo online store.** Cùng trang Feature Store, thẻ Online stores, bấm Create:
+
+| Ô | Giá trị |
+|---|---|
+| Name | `shop_online` |
+| Region | `us-central1` |
+| Kiểu | Bigtable |
+| Minimum node count, Maximum node count | `1`, `1` |
+
+Từ lúc này online store bắt đầu tính tiền.
+
+**5. Tạo feature view và đồng bộ.** Chạy từ thư mục `labs`:
+
+```bash
+python scripts/feature_store.py view
+python scripts/feature_store.py status
+```
+
+Chạy lại `status` tới khi lần đồng bộ ghi `xong`. Đọc giá trị online của C0093:
+
+```bash
+python scripts/feature_store.py read C0093
+```
+
+Kết quả có thêm khoá `feature_timestamp`, các số trả về dạng chuỗi. Feature view lấy từ feature group nên chỉ giữ giá trị mới nhất của mỗi khách, theo `feature_timestamp`.
+
+**6. Online chỉ mới tới lần đồng bộ gần nhất.** Giả lập job tính feature vừa chạy xong: C0093 có thêm một đơn 500.000 đồng. Chạy trong BigQuery Studio:
+
+```sql
+INSERT shop_feature.customer_features (entity_id, feature_timestamp, so_don_30_ngay, chi_tieu_30_ngay, so_ngay_tu_lan_mua_cuoi, tong_so_don)
+VALUES ('C0093', CURRENT_TIMESTAMP(), 2, 1960000, 0, 18);
+```
+
+Chạy `read C0093`: vẫn là số cũ. Chạy `sync`, đợi `status` ghi `xong` cho lần mới, rồi `read C0093` lại: ra số mới.
+
+Dòng mới mang `feature_timestamp` là giờ hiện tại, như một job thật ghi kết quả vừa tính. Từ lần đồng bộ thứ hai, feature view chỉ chép các dòng có `feature_timestamp` mới hơn lần đồng bộ trước. Dòng chèn với mốc cũ, ví dụ ngày 16/12, nằm trong BigQuery nhưng không lên online.
+
+**7. Dọn dẹp ngay.**
+
+```bash
+python scripts/feature_store.py cleanup
+```
+
+Lệnh xoá feature view, online store và feature group. Bảng trong `shop_feature` còn lại, Lab 12 xoá cùng các dataset khác.
+
+## Tự kiểm tra
+
+- Bước 1: 62.112 dòng, 516 khách, `feature_timestamp` từ `2026-07-01 17:00:00 UTC` tới `2026-12-14 17:00:00 UTC`, 0 dòng trùng.
+- Câu 1: C0093 có `tong_so_don` 7 từ ngày 01/10, 15 từ ngày 01/11, 17 từ ngày 30/11. `so_ngay_tu_lan_mua_cuoi` là 0 ở dòng hiệu lực từ 30/11, 15 ở dòng hiệu lực từ 15/12.
+- Câu 2a: mốc 01/09 có 342 mẫu, 174 mẫu mua lại. Mốc 01/10 có 389 và 178. Mốc 01/11 có 448 và 221.
+- Câu 2b: 1.179 dòng. Dòng C0093 ở mốc 01/10 có `tong_so_don` 7, `so_ngay_tu_lan_mua_cuoi` 41.
+- Câu 3: 843 trên 1.179 mẫu có `tong_so_don` khác cách đúng. Nhóm mua lại có trung bình 3,93 theo cách đúng và 6,91 theo cách sai. Nhóm không mua là 2,51 và 3,32. Cách sai làm hai nhóm cách xa nhau hơn, vì đã đếm cả các đơn mua lại, tức là đáp án.
+- Câu 4: 494 khách, tổng `so_don_30_ngay` 413.
+- Bước 5: C0093 có `so_don_30_ngay` 1, `chi_tieu_30_ngay` 1460000, `so_ngay_tu_lan_mua_cuoi` 15, `tong_so_don` 17, đúng bằng dòng cuối của C0093 trong BigQuery.
+- Bước 6: trước khi `sync` vẫn là số ở bước 5. Sau khi `sync` là 2, 1960000, 0, 18.
+- Sau bước 7, `scripts/leftovers.sh` không còn online store hay feature group nào.
+
+## Vận hành trong production
+
+- Thứ tự trong pipeline: dựng lại bảng feature, rồi đồng bộ feature view. Đặt lịch đồng bộ sau giờ bảng feature xong, hoặc dùng đồng bộ liên tục của Bigtable online store.
+- Feature cần mới tới từng giây, ví dụ số lần xem sản phẩm trong 5 phút, phải tính từ stream. Bảng tính theo ngày như lab không đáp ứng được.
+- Thêm feature: thêm cột trong SQL, thêm feature trong feature group. Đổi công thức một feature là đổi đầu vào của mọi model đang dùng nó, nên đi qua review như đổi một metric.
+- Kiểu online serving Optimized ngừng nhận tính năng mới từ 17/05/2026 và tắt hẳn ngày 17/02/2027. Lab dùng Bigtable.
+
+## Dễ sai
+
+- Gắn cho mọi mẫu train giá trị feature mới nhất. Model học cả thông tin xảy ra sau thời điểm dự đoán, như câu 3.
+- Đặt tên cột khác `entity_id`, `feature_timestamp` mà không khai báo lại. Feature group và các hàm `ML.*_FEATURES_AT_TIME` tìm đúng hai tên này.
+- `feature_timestamp` lệch múi giờ. Hàm so với `time` của bảng nhãn, lệch 7 giờ là lấy nhầm ngày.
+- Quên đồng bộ sau khi dựng lại bảng feature. Model gọi online vẫn đọc giá trị cũ, không báo lỗi, như bước 6.
+- Ghi lại số liệu cũ với `feature_timestamp` cũ, ví dụ chạy bù một ngày bị lỗi. Offline có dòng đó nhưng lần đồng bộ sau không chép, vì mốc của dòng sớm hơn lần đồng bộ trước.
+- Tạo feature trong feature group bằng API mà gửi body rỗng. API báo `Field: feature; Message: Required field is not set`. Gửi kèm `versionColumnName` là tên cột. Trên console không gặp lỗi này.
+- Quên xoá online store. Node Bigtable tính tiền mỗi giờ dù không ai đọc.
+
+## Nguồn
+
+- [Trang Feature Store trong sổ Vertex AI](/vi/vertex/docs/feature-store)
+- [Feature Store: tổng quan](https://docs.cloud.google.com/vertex-ai/docs/featurestore/latest/overview)
+- [Tạo feature group](https://docs.cloud.google.com/vertex-ai/docs/featurestore/latest/create-featuregroup)
+- [Tạo online store](https://docs.cloud.google.com/vertex-ai/docs/featurestore/latest/create-onlinestore)
+- [Tạo feature view](https://docs.cloud.google.com/vertex-ai/docs/featurestore/latest/create-featureview)
+- [Đồng bộ feature view](https://docs.cloud.google.com/vertex-ai/docs/featurestore/latest/sync-data)
+- [Đọc feature online](https://docs.cloud.google.com/vertex-ai/docs/featurestore/latest/serve-feature-values)
+- [ML.ENTITY_FEATURES_AT_TIME](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-entity-feature-time)
+- [ML.FEATURES_AT_TIME](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-feature-time)
+
+Đọc tiếp: [Lab 9](/vi/labs/lab-09).

@@ -15,12 +15,14 @@ Dữ liệu ecom gồm đơn hàng, sản phẩm, khách hàng, hành vi trên a
 
 | Dạng | Trả lời câu hỏi | Thành phần | Lab |
 |---|---|---|---|
-| **Bảng** | Con số chính xác, giá, tồn kho | BigQuery, mô hình sao | 1, 2 |
+| **Bảng** | Con số chính xác, giá, tồn kho | BigQuery, mô hình sao | 1, 2, 8b |
 | **Vector** | Gần nghĩa với điều khách tả | Agent Retrieval | 6 |
 | **Graph** | Liên quan với nhau qua quan hệ nào | BigQuery Graph | 7 |
 | **Semantic layer** | Con số nghĩa là gì, tính thế nào | Data agent trong BigQuery | 8 |
 
 Semantic layer khác ba dạng còn lại. Bảng, vector và graph đều chứa dữ liệu, đơn vị nhỏ nhất là một dòng, một vector, một node hay một cạnh. Semantic layer không chứa dữ liệu. Nó là lớp ngữ nghĩa cho cả business, đặt trên tầng gold: dữ liệu đã sạch và phản ánh đúng nghiệp vụ. Gold chưa chuẩn thì semantic layer chỉ đặt tên đẹp cho một con số sai.
+
+Feature trong Lab 8b không phải một dạng riêng. Feature vẫn là bảng, có thêm trục thời gian: mỗi khách nhiều dòng, mỗi ngày một dòng. Khác ở cách dùng: model ML train trên đúng giá trị của từng thời điểm và dự đoán trên giá trị mới nhất, nên cần feature store để lấy đúng thời điểm và chép giá trị mới nhất sang online store.
 
 Cả bốn dạng đều dựng từ cùng một warehouse. **Metadata** là cửa thứ năm, dành cho AI operator. Metadata cũng có mô tả bảng và từ điển dữ liệu, nhưng phủ toàn bộ hệ thống: mọi tầng dữ liệu, schema, lineage, pipeline và lịch sử job. Semantic layer chỉ nói về nghĩa nghiệp vụ của tầng gold.
 
@@ -89,7 +91,7 @@ Tên mỗi trang bắt đầu bằng nhãn giai đoạn trong ngoặc vuông, v�
 | 1. Dựng pipeline, đưa ra dạng bảng | `[Ingestion]`, `[Transform]` | Lab 1, 2 | File nguồn thành mô hình sao ở `shop_mart`, kèm mô tả bảng và cột |
 | 2. Đặt câu hỏi kinh doanh | `[Business]` | Câu hỏi kinh doanh | Biết câu nào bảng trả lời được, câu nào cần giai đoạn sau |
 | 3. Làm giàu dữ liệu | `[AI Processor]` | Lab 3, 4, 5 | Bình luận, mô tả, ảnh thành cột trong `shop_ai` |
-| 4. Thêm dạng dữ liệu cho AI | `[Serving]` | Lab 6, 7, 8 | Vector, graph và semantic layer, đều dựng từ warehouse |
+| 4. Thêm dạng dữ liệu cho AI | `[Serving]` | Lab 6, 7, 8, 8b | Vector, graph, semantic layer, và bảng feature cho model ML, đều dựng từ warehouse |
 | 5. Dùng dữ liệu | `[AI Consumer]` | Lab 9, 10 | Hỏi số liệu, trợ lý mua sắm |
 | 6. Vận hành | `[AI Operator]` | Lab 11 | Agent đọc lớp metadata để kiểm kê, lần lineage, chẩn đoán job lỗi |
 | Dọn dẹp | `[Teardown]` | Lab 12 | Xoá tài nguyên, nhìn lại |
